@@ -6,6 +6,18 @@
     <meta name="theme-color" content="#FFF4E2" />
     <meta name="description" content="Solve your Rubik's cube one move at a time." />
     <title>QuikCube</title>
+    <script>
+      (function () {
+        try {
+          var saved = JSON.parse(localStorage.getItem('qc-settings') || 'null');
+          var mode = (saved && saved.state && saved.state.themeMode) || 'system';
+          var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
