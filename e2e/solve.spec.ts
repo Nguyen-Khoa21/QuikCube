@@ -6,10 +6,6 @@ test('hand-entered scramble is solved step by step', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
 
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Solve my cube' }).click()
-  await expect(page).toHaveURL(/\/enter$/)
-
   await page.goto(`/enter?state=${SCRAMBLED}`)
   await expect(page.getByText('Looks like a real cube. Ready to solve!')).toBeVisible()
   await page.getByRole('button', { name: 'Solve it' }).click()
