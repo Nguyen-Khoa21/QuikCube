@@ -112,11 +112,11 @@ describe('Scan', () => {
     expect(screen.getByText('Front: not yet')).toBeInTheDocument()
   })
 
-  it('won’t capture the same face twice', async () => {
+  it('won’t capture the same face twice by auto-capture', async () => {
     await startCamera()
     holdSteady('F')
     holdSteady('F')
-    expect(screen.getByText(/Got that face/)).toBeInTheDocument()
+    expect(screen.getByText(/Front face again/)).toBeInTheDocument()
     expect(screen.getByText('Right: not yet')).toBeInTheDocument()
   })
 
@@ -128,6 +128,42 @@ describe('Scan', () => {
     await user.click(screen.getByRole('button', { name: 'Retake the Front face' }))
     expect(screen.getByText('Front: not yet')).toBeInTheDocument()
     expect(screen.getByText('Face 1 of 6')).toBeInTheDocument()
+  })
+
+  it('names the matching face in the same-face hint', async () => {
+    await startCamera()
+    holdSteady('F')
+    act(() => sampler.push!(cellsOf('F'), clock + 1000))
+    expect(screen.getByText(/Front face again/)).toBeInTheDocument()
+  })
+
+  it('manual capture works even when the same-face hint is shown', async () => {
+    const { user } = await startCamera()
+    holdSteady('F')
+    act(() => sampler.push!(cellsOf('F'), clock + 1000))
+    expect(screen.getByText(/Front face again/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Capture now' })).not.toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Capture now' }))
+    // Clicking capture forces a scan of the current face (Right) with the cells in view
+    expect(screen.getByText('Right: scanned')).toBeInTheDocument()
+  })
+
+  it('pauses auto-capture briefly after a retake, manual capture still works', async () => {
+    const { user } = await startCamera()
+    holdSteady('F')
+    // After holdSteady('F'), lastNow = clock. holdUntilRef will be clock + 999 after retake.
+    const baseNow = clock
+    await user.click(screen.getByRole('button', { name: 'Retake the Front face' }))
+
+    // Push frames within the hold window (now < baseNow + 999): auto-capture stays blocked.
+    act(() => sampler.push!(cellsOf('F'), baseNow + 100))
+    act(() => sampler.push!(cellsOf('F'), baseNow + 600))
+    expect(screen.getByText('Front: not yet')).toBeInTheDocument()
+
+    // Manual capture still works during the hold.
+    act(() => sampler.push!(cellsOf('F'), baseNow + 700))
+    await user.click(screen.getByRole('button', { name: 'Capture now' }))
+    expect(screen.getByText('Front: scanned')).toBeInTheDocument()
   })
 
   it('falls back to hand entry when the camera is blocked', async () => {
@@ -183,7 +219,6 @@ describe('Scan', () => {
     expect(lateStop).toHaveBeenCalled()
   })
 
-  // I1: sampler is paused while exit dialog is open
   it('disables the sampler while the exit dialog is open', async () => {
     const { user } = await startCamera()
     holdSteady('F')
@@ -193,7 +228,6 @@ describe('Scan', () => {
     expect(sampler.push).toBeNull()
   })
 
-  // I2: visible issue paragraph has no aria-live
   it('shows the issue hint visually without announcing it via aria-live', async () => {
     await startCamera()
     act(() => sampler.push!(cellsOf('F', { glare: 0.8 }), 0))
@@ -201,7 +235,6 @@ describe('Scan', () => {
     expect(visiblePara).not.toHaveAttribute('aria-live')
   })
 
-  // I2: debounced sr-only region starts empty and fills after the delay
   it('debounces the sr-only issue hint', async () => {
     await startCamera()
     vi.useFakeTimers()
@@ -219,7 +252,6 @@ describe('Scan', () => {
     }
   })
 
-  // I3: Capture now is disabled right after a capture until the next frame
   it('disables "Capture now" after a capture until a fresh frame arrives', async () => {
     const { user } = await startCamera()
     act(() => sampler.push!(cellsOf('F'), 0))
@@ -230,7 +262,6 @@ describe('Scan', () => {
     expect(screen.getByRole('button', { name: 'Capture now' })).not.toBeDisabled()
   })
 
-  // I3: Capture now is disabled during camera start
   it('disables "Capture now" while the camera is starting', async () => {
     let resolveCamera!: (s: MediaStream) => void
     vi.mocked(openCamera).mockReturnValueOnce(
@@ -242,13 +273,11 @@ describe('Scan', () => {
     await act(async () => { resolveCamera(fakeStream) })
   })
 
-  // I4a: focus moves to the progress heading when camera becomes live
   it('focuses the progress heading when the camera starts', async () => {
     await startCamera()
     expect(document.activeElement).toHaveTextContent('Face 1 of 6')
   })
 
-  // I4b: focus moves to the progress heading after a retake
   it('focuses the progress heading after retaking a face', async () => {
     const { user } = await startCamera()
     holdSteady('F')
@@ -256,7 +285,6 @@ describe('Scan', () => {
     expect(document.activeElement).toHaveTextContent('Face 1 of 6')
   })
 
-  // M1: a stale camera error is ignored when a newer start is in flight
   it('ignores a stale camera error after switching to a newer request', async () => {
     let reject1!: (err: unknown) => void
     vi.mocked(openCamera)
@@ -273,7 +301,6 @@ describe('Scan', () => {
     await screen.findByLabelText('Camera view with a 3 by 3 guide grid')
   })
 
-  // Retake test: retake F after capturing F and R, re-capture F, next is B
   it('after retaking F and re-capturing it, advances to B', async () => {
     const { user } = await startCamera()
     holdSteady('F')

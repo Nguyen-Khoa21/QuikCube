@@ -53,6 +53,8 @@
   --color-sticker-b: #0051BA;
   --color-sticker-g: #009E60;
   --color-cube-body: #1F1A14;
+  /* Theme-independent overlay color: always white, regardless of light/dark mode. */
+  --color-on-video: #FFFFFF;
 
   --font-heading: "Baloo 2 Variable", ui-rounded, system-ui, sans-serif;
   --font-body: "Nunito Variable", system-ui, sans-serif;

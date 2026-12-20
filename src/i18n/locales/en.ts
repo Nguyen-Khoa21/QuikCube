@@ -121,7 +121,7 @@ export const en = {
       glare: 'Too much shine. Tilt the cube a little or move away from the light.',
       dark: 'It’s too dark. Turn on a light or move closer to a window.',
       noCube: 'Fit the face inside the grid, one sticker in each square.',
-      sameFace: 'Got that face. Turn the cube to the next one.',
+      sameFace: "That’s the {{face}} face again. Turn to the next one.",
       hold: 'Hold still…',
     },
     capture: 'Capture now',

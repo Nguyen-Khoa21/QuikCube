@@ -35,7 +35,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, on
     return () => {
       window.removeEventListener('keydown', onKey)
       const prev = previousFocusRef.current
-      if (prev instanceof HTMLElement && document.contains(prev)) {
+      if (prev instanceof HTMLElement && document.contains(prev) && !prev.matches(':disabled')) {
         prev.focus()
       }
     }

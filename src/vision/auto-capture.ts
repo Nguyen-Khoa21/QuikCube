@@ -17,6 +17,12 @@ export const STEADY_DISTANCE = 8
 /** How long the cube must be held steady before it's captured. */
 export const STEADY_MS = 500
 
+/** Returns the index of the first captured center too close to this frame's center, or -1. */
+export function sameFaceIndex(cells: readonly CellSample[], capturedCenters: readonly Lab[]): number {
+  const center = cells[4].lab
+  return capturedCenters.findIndex((c) => labDistance(c, center) < SAME_FACE_DISTANCE)
+}
+
 /** Returns the first problem with a frame, or null if it looks like a new, readable face. */
 export function frameIssue(cells: readonly CellSample[], capturedCenters: readonly Lab[]): FrameIssue | null {
   if (cells.some((c) => c.glare > GLARE_LIMIT)) return 'glare'

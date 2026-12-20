@@ -25,6 +25,10 @@ function nearestCenterAccuracy({ samples, stickers }: ScanFixture): number {
 }
 
 describe('real scans', () => {
+  if (fixtures.length === 0) {
+    it.todo('add real-photo fixtures (see README)')
+  }
+
   it('fixture folder loads', () => {
     expect(Array.isArray(fixtures)).toBe(true)
   })

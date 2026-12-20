@@ -10,7 +10,7 @@ import type { Face } from '../cube/types'
 import { useScanStore } from '../store/scan-store'
 import { useSettings } from '../store/settings-store'
 import { useSolveStore } from '../store/solve-store'
-import { createSteadyTracker, frameIssue, type FrameIssue } from '../vision/auto-capture'
+import { createSteadyTracker, frameIssue, sameFaceIndex, type FrameIssue } from '../vision/auto-capture'
 import { classifyCube, type FaceSamples } from '../vision/classify'
 import { rgbToLab } from '../vision/color'
 import { toDisplayOrder, type CellSample } from '../vision/sample'
@@ -38,19 +38,26 @@ export default function Scan() {
   const mountedRef = useRef(true)
   const startCountRef = useRef(0)
   const trackerRef = useRef(createSteadyTracker())
+  const holdUntilRef = useRef(0)
+  const lastNowRef = useRef(0)
   const hintRef = useRef<HTMLParagraphElement>(null)
   const [phase, setPhase] = useState<Phase>('intro')
   const [error, setError] = useState<CameraErrorKind>('unknown')
   const [mirrored, setMirrored] = useState(true)
   const [cells, setCells] = useState<CellSample[] | null>(null)
   const [issue, setIssue] = useState<FrameIssue | 'hold' | null>(null)
+  const [sameFaceMatch, setSameFaceMatch] = useState<Face | null>(null)
   const [issueSrOnly, setIssueSrOnly] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [captureKey, setCaptureKey] = useState(0)
   const [exitOpen, setExitOpen] = useState(false)
 
   const face = nextFace(captures)
-  const capturedCenters = useMemo(() => Object.values(captures).map((colors) => rgbToLab(colors[4])), [captures])
+  const capturedFaceLabs = useMemo(
+    () => SCAN_ORDER.filter((f) => !!captures[f]).map((f) => ({ face: f, lab: rgbToLab(captures[f]![4]) })),
+    [captures],
+  )
+  const capturedCenters = useMemo(() => capturedFaceLabs.map(({ lab }) => lab), [capturedFaceLabs])
   const anyCaptured = capturedCenters.length > 0
 
   // Every visit starts a fresh scan. The camera is always switched off when leaving.
@@ -116,17 +123,24 @@ export default function Scan() {
   const handleCells = useCallback(
     (frame: CellSample[], now: number) => {
       setCells(frame)
+      lastNowRef.current = now
       if (!face) return
       const problem = frameIssue(frame, capturedCenters)
       if (problem) {
         trackerRef.current.reset()
+        if (problem === 'sameFace') {
+          const idx = sameFaceIndex(frame, capturedCenters)
+          setSameFaceMatch(idx >= 0 ? (capturedFaceLabs[idx]?.face ?? null) : null)
+        }
         setIssue(problem)
         return
       }
       setIssue('hold')
+      // During the post-retake hold period, don't advance auto-capture
+      if (now < holdUntilRef.current) return
       if (trackerRef.current.push(frame.map((c) => c.lab), now)) takeFace(face, frame)
     },
-    [face, capturedCenters, takeFace],
+    [face, capturedCenters, capturedFaceLabs, takeFace],
   )
 
   useFaceSampler(videoRef, phase === 'live' && face !== null && !exitOpen, handleCells)
@@ -138,12 +152,16 @@ export default function Scan() {
       return
     }
     const id = setTimeout(() => {
-      setIssueSrOnly(t(`scan.issue.${issue}`))
+      if (issue === 'sameFace') {
+        setIssueSrOnly(t('scan.issue.sameFace', { face: t(`faces.${sameFaceMatch ?? 'U'}`) }))
+      } else {
+        setIssueSrOnly(t(`scan.issue.${issue}`))
+      }
     }, 1000)
     return () => clearTimeout(id)
-  }, [issue, t])
+  }, [issue, sameFaceMatch, t])
 
-  // Move focus to the progress heading when the camera becomes live (I4a).
+  // Move focus to the progress heading when the camera becomes live.
   useEffect(() => {
     if (phase === 'live') hintRef.current?.focus()
   }, [phase])
@@ -151,6 +169,10 @@ export default function Scan() {
   const handleRetake = useCallback(
     (f: Face) => {
       retake(f)
+      trackerRef.current.reset()
+      // Block auto-capture for ~1 second of sampler time so the face still in view
+      // isn't instantly re-captured. Manual capture still works during this pause.
+      holdUntilRef.current = lastNowRef.current + 999
       hintRef.current?.focus()
     },
     [retake],
@@ -234,13 +256,13 @@ export default function Scan() {
               />
               {phase === 'live' && <GuideGrid cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} />}
               {phase === 'starting' && (
-                <p role="status" className="absolute inset-0 flex items-center justify-center font-bold text-surface">{t('scan.starting')}</p>
+                <p role="status" className="absolute inset-0 flex items-center justify-center font-bold text-on-video [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">{t('scan.starting')}</p>
               )}
             </div>
             <div className="flex flex-wrap justify-center gap-3">
               <Button
-                onClick={() => face && cells && issue !== 'sameFace' && takeFace(face, cells)}
-                disabled={!face || !cells || issue === 'sameFace'}
+                onClick={() => face && cells && takeFace(face, cells)}
+                disabled={!face || !cells}
               >
                 <Camera aria-hidden="true" size={20} />
                 {t('scan.capture')}
@@ -262,7 +284,9 @@ export default function Scan() {
             )}
             {/* Visible issue hint — no aria-live; the debounced sr-only region below announces it. */}
             <p className="min-h-[1lh] font-bold">
-              {issue ? t(`scan.issue.${issue}`) : ''}
+              {issue === 'sameFace'
+                ? t('scan.issue.sameFace', { face: t(`faces.${sameFaceMatch ?? 'U'}`) })
+                : issue ? t(`scan.issue.${issue}`) : ''}
             </p>
             {/* Debounced live region: announced to AT only after the issue is stable for 1 s. */}
             <p data-testid="issue-sr" aria-live="polite" className="sr-only">

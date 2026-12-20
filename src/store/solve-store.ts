@@ -46,7 +46,7 @@ export const useSolveStore = create<SolveData & SolveActions>()(
       loadStickers: (stickers) => set({ stickers: [...stickers], unsure: [], ...noSolve }),
       loadScan: (stickers, unsure) => set({ stickers: [...stickers], unsure: [...unsure], ...noSolve }),
       clearStickers: () => set({ stickers: emptyStickers(), unsure: [] }),
-      startSolve: (moves, now = Date.now()) => set({ moves, step: 0, startedAt: now, finishedAt: null }),
+      startSolve: (moves, now = Date.now()) => set({ moves, step: 0, startedAt: now, finishedAt: null, unsure: [] }),
       next: () => set((s) => ({ step: Math.min(s.step + 1, Math.max(s.moves.length - 1, 0)) })),
       back: () => set((s) => ({ step: Math.max(s.step - 1, 0) })),
       finish: (now = Date.now()) => set({ finishedAt: now }),
