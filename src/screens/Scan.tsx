@@ -268,9 +268,9 @@ export default function Scan() {
             <p data-testid="issue-sr" aria-live="polite" className="sr-only">
               {issueSrOnly}
             </p>
-            {/* Capture announcement: keyed so the same text re-announces after a retake. */}
-            <p key={captureKey} aria-live="polite" className="sr-only">
-              {announcement}
+            {/* Capture announcement: the region stays mounted; the keyed span is replaced so the same text re-announces after a retake. */}
+            <p aria-live="polite" className="sr-only">
+              <span key={captureKey}>{announcement}</span>
             </p>
             <FaceChips captured={captures} current={face} onRetake={handleRetake} />
           </div>
