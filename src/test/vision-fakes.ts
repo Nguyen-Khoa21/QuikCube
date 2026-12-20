@@ -65,8 +65,19 @@ export function fakeScan(stickers: readonly Color[], lighting: Lighting = {}): F
   return out
 }
 
-export function randomCube(): Color[] {
-  return faceletsToStickers(Cube.random().asString())
+const FACE_MOVES = (['U', 'R', 'F', 'D', 'L', 'B'] as const).flatMap((f) => [f, `${f}'`, `${f}2`] as const)
+
+export function randomCube(seed: number): Color[] {
+  const random = rng(seed)
+  const cube = new Cube()
+  let lastFace = ''
+  for (let i = 0; i < 25; i++) {
+    const available = FACE_MOVES.filter((m) => m[0] !== lastFace)
+    const move = available[Math.floor(random() * available.length)]
+    lastFace = move[0]
+    cube.move(move)
+  }
+  return faceletsToStickers(cube.asString())
 }
 
 type FaceImageOptions = { size?: number; gap?: number; glare?: boolean }

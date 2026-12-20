@@ -33,6 +33,7 @@ export function minCostAssignment(cost: readonly (readonly number[])[]): number[
           col1 = col
         }
       }
+      if (!Number.isFinite(delta)) throw new Error('Cost matrix must be finite')
       for (let col = 0; col <= n; col++) {
         if (used[col]) {
           u[match[col]] += delta

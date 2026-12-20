@@ -11,7 +11,7 @@ export type Classification = {
   unsure: number[]
 }
 
-/** A sticker is unsure when its best color is at least this close, relatively, to its second best. */
+/** A sticker is unsure when its best match is more than this fraction as far away as its second best. */
 export const UNSURE_RATIO = 0.6
 const REFINE_ROUNDS = 2
 

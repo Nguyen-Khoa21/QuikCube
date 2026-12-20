@@ -54,4 +54,12 @@ describe('minCostAssignment', () => {
   it('rejects a non-square matrix', () => {
     expect(() => minCostAssignment([[1, 2]])).toThrow('square')
   })
+
+  it('throws on a matrix with a NaN row', { timeout: 3000 }, () => {
+    const cost = [
+      [NaN, NaN],
+      [2, 3],
+    ]
+    expect(() => minCostAssignment(cost)).toThrow('Cost matrix must be finite')
+  })
 })

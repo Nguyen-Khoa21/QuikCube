@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { solvedStickers } from '../cube/state'
-import { FACES } from '../cube/types'
+import { FACE_BASE, FACES } from '../cube/types'
 import { validateStickers } from '../cube/validate'
 import { CAMERA_RGB, LIGHTING, fakeScan, randomCube, type Lighting } from '../test/vision-fakes'
 import { classifyCube } from './classify'
+import { labDistance, rgbToLab, type Rgb } from './color'
 
-const CUBES = Array.from({ length: 25 }, randomCube)
+const CUBES = Array.from({ length: 25 }, (_, n) => randomCube(n + 1))
 
 describe('classifyCube', () => {
   it('reads a solved cube with nothing unsure', () => {
@@ -28,22 +29,43 @@ describe('classifyCube', () => {
     const samples = fakeScan(cube)
     // Under this light, every orange sticker except the center looks reddish.
     for (const face of FACES) {
-      samples[face] = samples[face].map((rgb, k) =>
-        k !== 4 && rgb === CAMERA_RGB.O ? ([204, 62, 34] as const) : rgb,
+      samples[face] = samples[face].map((_rgb, k) =>
+        k !== 4 && cube[FACE_BASE[face] + k] === 'O' ? ([204, 50, 34] as const) : _rgb,
       )
     }
+    // Prove the balanced step is what fixes it: at least one replaced sticker
+    // is nearer to the red center's Lab than to the orange center's Lab.
+    const rCenter = rgbToLab(CAMERA_RGB.R)
+    const oCenter = rgbToLab(CAMERA_RGB.O)
+    const reddishOrangeRgbs: Rgb[] = FACES.flatMap((face) =>
+      samples[face].filter((_rgb, k) => k !== 4 && cube[FACE_BASE[face] + k] === 'O') as Rgb[],
+    )
+    const nearerToRed = reddishOrangeRgbs.filter((rgb) => {
+      const lab = rgbToLab(rgb as Rgb)
+      return labDistance(lab, rCenter) < labDistance(lab, oCenter)
+    })
+    expect(nearerToRed.length).toBeGreaterThanOrEqual(1)
     expect(classifyCube(samples).stickers).toEqual(cube)
   })
 
   it('flags a sticker halfway between two colors as unsure', () => {
     const cube = solvedStickers()
     const samples = fakeScan(cube)
-    const front = [...samples.F]
-    front[0] = [205, 63, 35] // halfway between red and orange
-    samples.F = front
+    // R face: center at k=4 (global 13). Use k=0 (global FACE_BASE.R=9) and k=1 (global 10).
+    const halfway: Rgb = [
+      Math.round((CAMERA_RGB.R[0] + CAMERA_RGB.O[0]) / 2),
+      Math.round((CAMERA_RGB.R[1] + CAMERA_RGB.O[1]) / 2),
+      Math.round((CAMERA_RGB.R[2] + CAMERA_RGB.O[2]) / 2),
+    ]
+    const noisyRed: Rgb = [CAMERA_RGB.R[0] + 6, CAMERA_RGB.R[1] + 6, CAMERA_RGB.R[2] + 6]
+    const rFace = [...samples.R]
+    rFace[0] = halfway // global index FACE_BASE.R + 0 = 9
+    rFace[1] = noisyRed // global index FACE_BASE.R + 1 = 10
+    samples.R = rFace
     const result = classifyCube(samples)
-    expect(result.unsure).toContain(18)
-    expect(result.unsure).not.toContain(19)
+    expect(result.unsure).toContain(FACE_BASE.R) // halfway sticker is flagged
+    expect(result.stickers[FACE_BASE.R]).toBe('R') // but still labelled R
+    expect(result.unsure).not.toContain(FACE_BASE.R + 1) // noisy red is not flagged
   })
 
   it('needs 9 samples per face', () => {
