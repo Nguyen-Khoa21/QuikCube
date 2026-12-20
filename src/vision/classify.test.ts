@@ -51,21 +51,29 @@ describe('classifyCube', () => {
   it('flags a sticker halfway between two colors as unsure', () => {
     const cube = solvedStickers()
     const samples = fakeScan(cube)
-    // R face: center at k=4 (global 13). Use k=0 (global FACE_BASE.R=9) and k=1 (global 10).
+    // R face: center at k=4 (global 13).
+    // k=0 (global 9): blend t=0.44 → ratio ≈ 0.77 — above UNSURE_RATIO=0.6, below 0.95.
+    //   At UNSURE_RATIO=0.95 this sticker leaves unsure, so the toContain assertion fails.
+    const rOBlend80: Rgb = [202, 59, 36] // t=0.44 between CAMERA_RGB.R and CAMERA_RGB.O
+    // k=1 (global 10): blend t=0.28 → ratio ≈ 0.40 — below UNSURE_RATIO=0.6, above 0.30.
+    //   At UNSURE_RATIO=0.30 this sticker enters unsure, so the not.toContain assertion fails.
+    const rOBlend40: Rgb = [193, 48, 37] // t=0.28 between CAMERA_RGB.R and CAMERA_RGB.O
+    // k=2 (global 11): RGB midpoint (t≈0.50) → ratio ≈ 0.95, also unsure and label R.
     const halfway: Rgb = [
       Math.round((CAMERA_RGB.R[0] + CAMERA_RGB.O[0]) / 2),
       Math.round((CAMERA_RGB.R[1] + CAMERA_RGB.O[1]) / 2),
       Math.round((CAMERA_RGB.R[2] + CAMERA_RGB.O[2]) / 2),
     ]
-    const noisyRed: Rgb = [CAMERA_RGB.R[0] + 6, CAMERA_RGB.R[1] + 6, CAMERA_RGB.R[2] + 6]
     const rFace = [...samples.R]
-    rFace[0] = halfway // global index FACE_BASE.R + 0 = 9
-    rFace[1] = noisyRed // global index FACE_BASE.R + 1 = 10
+    rFace[0] = rOBlend80
+    rFace[1] = rOBlend40
+    rFace[2] = halfway
     samples.R = rFace
     const result = classifyCube(samples)
-    expect(result.unsure).toContain(FACE_BASE.R) // halfway sticker is flagged
-    expect(result.stickers[FACE_BASE.R]).toBe('R') // but still labelled R
-    expect(result.unsure).not.toContain(FACE_BASE.R + 1) // noisy red is not flagged
+    expect(result.unsure).toContain(FACE_BASE.R) // ratio≈0.77 > 0.6 → flagged
+    expect(result.stickers[FACE_BASE.R]).toBe('R') // balanced assignment keeps it R
+    expect(result.unsure).not.toContain(FACE_BASE.R + 1) // ratio≈0.40 < 0.6 → not flagged
+    expect(result.unsure).toContain(FACE_BASE.R + 2) // ratio≈0.95 > 0.6 → flagged
   })
 
   it('needs 9 samples per face', () => {
