@@ -1,1 +1,110 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Toy box tokens. Light is the default; dark is set by <html data-theme="dark">. */
+:root {
+  --qc-bg: #FFF4E2;
+  --qc-surface: #FFFBF3;
+  --qc-ink: #1F1A14;
+  --qc-ink-muted: #6B5E50;
+  --qc-accent: #FF6A13;
+  --qc-on-accent: #1F1A14;
+  --qc-accent-soft: #FFE3CC;
+  --qc-focus: #0051BA;
+  --qc-success: #00754A;
+  --qc-danger: #C8102E;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --qc-bg: #1A1612;
+  --qc-surface: #251F19;
+  --qc-ink: #FFF4E2;
+  --qc-ink-muted: #C9BBA8;
+  --qc-accent: #FF7A2B;
+  --qc-on-accent: #1A1612;
+  --qc-accent-soft: #3A2A1C;
+  --qc-focus: #6FA8FF;
+  --qc-success: #4CD39A;
+  --qc-danger: #FF6B7D;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--qc-bg);
+  --color-surface: var(--qc-surface);
+  --color-ink: var(--qc-ink);
+  --color-ink-muted: var(--qc-ink-muted);
+  --color-accent: var(--qc-accent);
+  --color-on-accent: var(--qc-on-accent);
+  --color-accent-soft: var(--qc-accent-soft);
+  --color-focus: var(--qc-focus);
+  --color-success: var(--qc-success);
+  --color-danger: var(--qc-danger);
+}
+
+@theme {
+  /* Cube colors belong to the cube: use these only for stickers and the cube body. */
+  --color-sticker-w: #F4F2EC;
+  --color-sticker-y: #FFD500;
+  --color-sticker-r: #C8102E;
+  --color-sticker-o: #FF5800;
+  --color-sticker-b: #0051BA;
+  --color-sticker-g: #009E60;
+  --color-cube-body: #1F1A14;
+
+  --font-heading: "Baloo 2 Variable", ui-rounded, system-ui, sans-serif;
+  --font-body: "Nunito Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --radius-card: 18px;
+  --radius-button: 12px;
+
+  --animate-pop: qc-pop 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 1;
+  @keyframes qc-pop {
+    0% { transform: scale(0.6) rotate(-8deg); opacity: 0; }
+    60% { transform: scale(1.06) rotate(2deg); opacity: 1; }
+    100% { transform: scale(1) rotate(-4deg); opacity: 1; }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--qc-bg);
+    color: var(--qc-ink);
+    font-family: var(--font-body);
+    font-size: 100%;
+    line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  button, [role="button"], label:has(input) {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 3px solid var(--qc-focus);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

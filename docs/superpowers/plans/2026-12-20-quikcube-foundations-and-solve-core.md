@@ -534,7 +534,7 @@ export function contrastRatio(a: string, b: string): number {
 - [ ] **Step 5: Run the tests**
 
 Run: `npx vitest run src/theme/contrast.test.ts`
-Expected: PASS, 25 tests (1 + 2 × 12). Measured ratios for reference: light muted/bg 5.77, on-accent/accent 6.02, danger/bg 5.40; dark danger/surface 5.94.
+Expected: PASS, 23 tests (1 + 2 × 11). Measured ratios for reference: light muted/bg 5.77, on-accent/accent 6.02, danger/bg 5.40; dark danger/surface 5.94.
 
 - [ ] **Step 6: Commit**
 
