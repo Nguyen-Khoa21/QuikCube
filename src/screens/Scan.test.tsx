@@ -100,11 +100,11 @@ describe('Scan', () => {
     await startCamera()
     act(() => sampler.push!(cellsOf('F'), 0))
     act(() => sampler.push!(cellsOf('F'), STEADY_MS - 1))
-    expect(screen.getByText('Hold still\u2026')).toBeInTheDocument()
+    expect(screen.getByText('Hold still…')).toBeInTheDocument()
     expect(screen.getByText('Front: not yet')).toBeInTheDocument()
   })
 
-  it('says what\u2019s wrong instead of capturing a bad frame', async () => {
+  it('says what’s wrong instead of capturing a bad frame', async () => {
     await startCamera()
     act(() => sampler.push!(cellsOf('F', { glare: 0.8 }), 0))
     act(() => sampler.push!(cellsOf('F', { glare: 0.8 }), 5000))
@@ -112,7 +112,7 @@ describe('Scan', () => {
     expect(screen.getByText('Front: not yet')).toBeInTheDocument()
   })
 
-  it('won\u2019t capture the same face twice', async () => {
+  it('won’t capture the same face twice', async () => {
     await startCamera()
     holdSteady('F')
     holdSteady('F')
@@ -134,7 +134,7 @@ describe('Scan', () => {
     vi.mocked(openCamera).mockRejectedValue(new DOMException('no', 'NotAllowedError'))
     const { user } = renderAt('/scan', routes)
     await user.click(screen.getByRole('button', { name: 'Turn on camera' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/isn\u2019t allowed to use the camera/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/isn’t allowed to use the camera/)
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Enter colors by hand' }))
     expect(screen.getByText('enter page')).toBeInTheDocument()
