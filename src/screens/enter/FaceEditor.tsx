@@ -6,10 +6,14 @@ type FaceEditorProps = {
   face: Face
   stickers: readonly Sticker[]
   highlighted: ReadonlySet<number>
+  /** Stickers the scanner wasn't sure about. */
+  unsure?: ReadonlySet<number>
   onPaint: (index: number) => void
 }
 
-export function FaceEditor({ face, stickers, highlighted, onPaint }: FaceEditorProps) {
+const NONE: ReadonlySet<number> = new Set()
+
+export function FaceEditor({ face, stickers, highlighted, unsure = NONE, onPaint }: FaceEditorProps) {
   const { t } = useTranslation()
   const base = FACE_BASE[face]
   return (
@@ -23,9 +27,10 @@ export function FaceEditor({ face, stickers, highlighted, onPaint }: FaceEditorP
         const color = stickers[index]
         const colorName = color ? t(`colors.${color}`) : t('colors.empty')
         const isCenter = k === 4
-        const label = isCenter
+        const baseLabel = isCenter
           ? t('enter.centerLabel', { color: colorName })
           : t('enter.stickerLabel', { row: Math.floor(k / 3) + 1, col: (k % 3) + 1, color: colorName })
+        const label = unsure.has(index) ? t('check.stickerUnsure', { label: baseLabel }) : baseLabel
         return (
           <StickerCell
             key={index}
@@ -33,6 +38,7 @@ export function FaceEditor({ face, stickers, highlighted, onPaint }: FaceEditorP
             label={label}
             disabled={isCenter}
             flagged={highlighted.has(index)}
+            unsure={unsure.has(index)}
             onClick={() => onPaint(index)}
           />
         )

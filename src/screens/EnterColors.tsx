@@ -1,49 +1,65 @@
-import { CircleCheck, TriangleAlert, X } from 'lucide-react'
+import { CircleCheck, CircleHelp, Download, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button, ButtonLink } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { isCenter, parseStickerParam } from '../cube/state'
-import type { Color, Face } from '../cube/types'
+import { FACE_BASE, type Color, type Face } from '../cube/types'
 import { validateStickers } from '../cube/validate'
 import { solve, warmUpSolver } from '../solver/client'
+import { useScanStore } from '../store/scan-store'
+import { useSettings } from '../store/settings-store'
 import { useSolveStore } from '../store/solve-store'
+import { scanFixture } from '../vision/fixture'
 import { ColorPalette } from './enter/ColorPalette'
 import { CubeNet } from './enter/CubeNet'
 import { errorMessage, highlightedStickers } from './enter/errors'
 import { FaceEditor } from './enter/FaceEditor'
-import { FaceTabs } from './enter/FaceTabs'
+import { ENTRY_ORDER, FaceTabs } from './enter/FaceTabs'
 
 type Status = 'idle' | 'solving' | 'alreadySolved' | 'failed'
 
-export function EnterColors() {
+type EnterColorsProps = {
+  /** 'enter': colors by hand. 'check': review and fix the colors the camera read. */
+  variant?: 'enter' | 'check'
+}
+
+/** The first face, in entry order, with a sticker the scanner wasn't sure about. */
+function firstUnsureFace(unsure: readonly number[]): Face {
+  return ENTRY_ORDER.find((face) => unsure.some((i) => i >= FACE_BASE[face] && i < FACE_BASE[face] + 9)) ?? 'F'
+}
+
+export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const stickers = useSolveStore((s) => s.stickers)
+  const unsureList = useSolveStore((s) => s.unsure)
   const paint = useSolveStore((s) => s.paint)
   const loadStickers = useSolveStore((s) => s.loadStickers)
   const clearStickers = useSolveStore((s) => s.clearStickers)
   const startSolve = useSolveStore((s) => s.startSolve)
+  const isCheck = variant === 'check'
 
   const [brush, setBrush] = useState<Color>('W')
-  const [face, setFace] = useState<Face>('F')
+  const [face, setFace] = useState<Face>(() => (isCheck ? firstUnsureFace(unsureList) : 'F'))
   const [status, setStatus] = useState<Status>('idle')
   const [confirmClear, setConfirmClear] = useState(false)
 
   const stateParam = params.get('state')
   useEffect(() => {
-    if (!stateParam) return
+    if (!stateParam || isCheck) return
     const parsed = parseStickerParam(stateParam)
     if (parsed) loadStickers(parsed)
-  }, [stateParam, loadStickers])
+  }, [stateParam, isCheck, loadStickers])
 
   useEffect(() => warmUpSolver(), [])
 
   const result = useMemo(() => validateStickers(stickers), [stickers])
   const errors = useMemo(() => (result.ok ? [] : result.errors), [result])
   const highlighted = useMemo(() => highlightedStickers(errors), [errors])
+  const unsure = useMemo(() => new Set(isCheck ? unsureList : []), [isCheck, unsureList])
   const anyPainted = stickers.some((s, i) => s !== null && !isCenter(i))
 
   async function handleSolve() {
@@ -73,14 +89,20 @@ export function EnterColors() {
         <X aria-hidden="true" size={22} />
         {t('enter.exit')}
       </ButtonLink>
-      <h1 className="mt-2 text-3xl sm:text-4xl">{t('enter.title')}</h1>
-      <p className="mt-2 max-w-prose text-ink-muted">{t('enter.lead')}</p>
+      <h1 className="mt-2 text-3xl sm:text-4xl">{t(isCheck ? 'check.title' : 'enter.title')}</h1>
+      <p className="mt-2 max-w-prose text-ink-muted">{t(isCheck ? 'check.lead' : 'enter.lead')}</p>
+      {unsure.size > 0 && (
+        <p className="mt-3 flex items-start gap-2 font-bold">
+          <CircleHelp aria-hidden="true" size={22} className="mt-0.5 shrink-0" />
+          {unsure.size === 1 ? t('check.unsureOne') : t('check.unsureMany', { n: unsure.size })}
+        </p>
+      )}
 
       <div className="mt-6 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex flex-col items-center gap-4">
           <FaceTabs selected={face} stickers={stickers} onSelect={setFace} />
           <p className="max-w-sm text-center">{t(`enter.hint.${face}`)}</p>
-          <FaceEditor face={face} stickers={stickers} highlighted={highlighted} onPaint={handlePaint} />
+          <FaceEditor face={face} stickers={stickers} highlighted={highlighted} unsure={unsure} onPaint={handlePaint} />
           <div className="w-full max-w-md">
             <ColorPalette value={brush} onChange={setBrush} />
           </div>
@@ -90,7 +112,7 @@ export function EnterColors() {
           <div>
             <h2 className="text-xl">{t('enter.overview')}</h2>
             <div className="mt-3">
-              <CubeNet stickers={stickers} highlighted={highlighted} />
+              <CubeNet stickers={stickers} highlighted={highlighted} unsure={unsure} />
             </div>
           </div>
 
@@ -115,9 +137,17 @@ export function EnterColors() {
             <Button onClick={handleSolve} disabled={!result.ok || status === 'solving'} className="w-full sm:w-auto">
               {status === 'solving' ? t('enter.solving') : t('enter.solve')}
             </Button>
-            <Button variant="ghost" onClick={() => setConfirmClear(true)} disabled={!anyPainted}>
-              {t('enter.clear')}
-            </Button>
+            {isCheck ? (
+              <ButtonLink to="/scan" variant="ghost">
+                <RotateCcw aria-hidden="true" size={20} />
+                {t('check.scanAgain')}
+              </ButtonLink>
+            ) : (
+              <Button variant="ghost" onClick={() => setConfirmClear(true)} disabled={!anyPainted}>
+                {t('enter.clear')}
+              </Button>
+            )}
+            {isCheck && import.meta.env.DEV && <DownloadScanData />}
           </div>
         </div>
       </div>
@@ -136,5 +166,32 @@ export function EnterColors() {
         onCancel={() => setConfirmClear(false)}
       />
     </div>
+  )
+}
+
+/** Dev builds only: saves this scan, with the corrected colors, as a classifier test fixture. */
+function DownloadScanData() {
+  const { t } = useTranslation()
+  const captures = useScanStore((s) => s.captures)
+  const stickers = useSolveStore((s) => s.stickers)
+  const camera = useSettings((s) => s.camera)
+  const fixture = scanFixture(captures, stickers, camera)
+  if (!fixture) return null
+
+  function download() {
+    const blob = new Blob([JSON.stringify(fixture, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `scan-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <Button variant="ghost" onClick={download}>
+      <Download aria-hidden="true" size={20} />
+      {t('check.download')}
+    </Button>
   )
 }

@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react'
+import { CircleHelp, TriangleAlert } from 'lucide-react'
 import { STICKER_HEX, STICKER_TEXT_HEX } from '../../cube/colors'
 import type { Sticker } from '../../cube/types'
 
@@ -7,10 +7,13 @@ type StickerCellProps = {
   label: string
   disabled: boolean
   flagged: boolean
+  /** The scanner wasn't sure about this sticker. A validation error (flagged) wins over this. */
+  unsure?: boolean
   onClick: () => void
 }
 
-export function StickerCell({ color, label, disabled, flagged, onClick }: StickerCellProps) {
+export function StickerCell({ color, label, disabled, flagged, unsure = false, onClick }: StickerCellProps) {
+  const showUnsure = unsure && !flagged
   return (
     <button
       type="button"
@@ -20,7 +23,9 @@ export function StickerCell({ color, label, disabled, flagged, onClick }: Sticke
       onClick={onClick}
       className={`relative flex aspect-square min-h-16 items-center justify-center rounded-[10px] font-mono text-xl font-bold disabled:cursor-default ${
         color ? '' : 'border-2 border-dashed border-ink-muted bg-surface text-ink-muted'
-      } ${flagged ? 'outline-[3px] outline-offset-2 outline-dashed outline-danger' : ''}`}
+      } ${flagged ? 'outline-[3px] outline-offset-2 outline-dashed outline-danger' : ''} ${
+        showUnsure ? 'outline-[3px] outline-offset-2 outline-accent' : ''
+      }`}
       style={color ? { backgroundColor: STICKER_HEX[color], color: STICKER_TEXT_HEX[color] } : undefined}
     >
       <span aria-hidden="true">{color ?? '?'}</span>
@@ -29,6 +34,14 @@ export function StickerCell({ color, label, disabled, flagged, onClick }: Sticke
           aria-hidden="true"
           size={20}
           className="absolute -right-2 -top-2 rounded-full border-2 border-ink bg-surface p-0.5 text-danger"
+        />
+      )}
+      {showUnsure && (
+        <CircleHelp
+          aria-hidden="true"
+          size={20}
+          data-testid="unsure-badge"
+          className="absolute -right-2 -top-2 rounded-full border-2 border-ink bg-accent p-0.5 text-on-accent"
         />
       )}
     </button>
