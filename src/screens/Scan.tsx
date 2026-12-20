@@ -38,12 +38,15 @@ export default function Scan() {
   const mountedRef = useRef(true)
   const startCountRef = useRef(0)
   const trackerRef = useRef(createSteadyTracker())
+  const hintRef = useRef<HTMLParagraphElement>(null)
   const [phase, setPhase] = useState<Phase>('intro')
   const [error, setError] = useState<CameraErrorKind>('unknown')
   const [mirrored, setMirrored] = useState(true)
   const [cells, setCells] = useState<CellSample[] | null>(null)
   const [issue, setIssue] = useState<FrameIssue | 'hold' | null>(null)
+  const [issueSrOnly, setIssueSrOnly] = useState('')
   const [announcement, setAnnouncement] = useState('')
+  const [captureKey, setCaptureKey] = useState(0)
   const [exitOpen, setExitOpen] = useState(false)
 
   const face = nextFace(captures)
@@ -68,6 +71,7 @@ export default function Scan() {
       return
     }
     setPhase('starting')
+    setCells(null)
     stopStream(streamRef.current)
     streamRef.current = null
     const startId = ++startCountRef.current
@@ -83,7 +87,7 @@ export default function Scan() {
       setMirrored(reported ? reported === 'user' : want === 'user')
       setPhase('live')
     } catch (err) {
-      if (!mountedRef.current) return
+      if (!mountedRef.current || startCountRef.current !== startId) return
       setError(cameraErrorKind(err))
       setPhase('error')
     }
@@ -102,6 +106,8 @@ export default function Scan() {
       capture(target, frame.map((c) => c.rgb))
       trackerRef.current.reset()
       setIssue(null)
+      setCells(null)
+      setCaptureKey((k) => k + 1)
       setAnnouncement(t('scan.captured', { face: t(`faces.${target}`) }))
     },
     [capture, t],
@@ -123,7 +129,32 @@ export default function Scan() {
     [face, capturedCenters, takeFace],
   )
 
-  useFaceSampler(videoRef, phase === 'live' && face !== null, handleCells)
+  useFaceSampler(videoRef, phase === 'live' && face !== null && !exitOpen, handleCells)
+
+  // Debounce the sr-only issue hint so screen readers aren't flooded every frame.
+  useEffect(() => {
+    if (!issue) {
+      setIssueSrOnly('')
+      return
+    }
+    const id = setTimeout(() => {
+      setIssueSrOnly(t(`scan.issue.${issue}`))
+    }, 1000)
+    return () => clearTimeout(id)
+  }, [issue, t])
+
+  // Move focus to the progress heading when the camera becomes live (I4a).
+  useEffect(() => {
+    if (phase === 'live') hintRef.current?.focus()
+  }, [phase])
+
+  const handleRetake = useCallback(
+    (f: Face) => {
+      retake(f)
+      hintRef.current?.focus()
+    },
+    [retake],
+  )
 
   // All six faces in: read the colors and move on to checking them.
   useEffect(() => {
@@ -203,11 +234,14 @@ export default function Scan() {
               />
               {phase === 'live' && <GuideGrid cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} />}
               {phase === 'starting' && (
-                <p className="absolute inset-0 flex items-center justify-center font-bold text-surface">{t('scan.starting')}</p>
+                <p role="status" className="absolute inset-0 flex items-center justify-center font-bold text-surface">{t('scan.starting')}</p>
               )}
             </div>
             <div className="flex flex-wrap justify-center gap-3">
-              <Button onClick={() => face && cells && takeFace(face, cells)} disabled={!face || !cells}>
+              <Button
+                onClick={() => face && cells && issue !== 'sameFace' && takeFace(face, cells)}
+                disabled={!face || !cells || issue === 'sameFace'}
+              >
                 <Camera aria-hidden="true" size={20} />
                 {t('scan.capture')}
               </Button>
@@ -221,18 +255,24 @@ export default function Scan() {
           <div className="flex flex-col gap-4">
             {face && (
               <>
-                <p className="font-mono font-bold">{t('scan.progress', { current: SCAN_ORDER.indexOf(face) + 1 })}</p>
+                <p ref={hintRef} tabIndex={-1} className="font-mono font-bold">{t('scan.progress', { current: SCAN_ORDER.indexOf(face) + 1 })}</p>
                 <p className="font-heading text-2xl font-bold">{t(`scan.hint.${face}`)}</p>
                 <TurnHint face={face} />
               </>
             )}
-            <p aria-live="polite" className="min-h-[1lh] font-bold">
+            {/* Visible issue hint — no aria-live; the debounced sr-only region below announces it. */}
+            <p className="min-h-[1lh] font-bold">
               {issue ? t(`scan.issue.${issue}`) : ''}
             </p>
-            <p aria-live="polite" className="sr-only">
+            {/* Debounced live region: announced to AT only after the issue is stable for 1 s. */}
+            <p data-testid="issue-sr" aria-live="polite" className="sr-only">
+              {issueSrOnly}
+            </p>
+            {/* Capture announcement: keyed so the same text re-announces after a retake. */}
+            <p key={captureKey} aria-live="polite" className="sr-only">
               {announcement}
             </p>
-            <FaceChips captured={captures} current={face} onRetake={retake} />
+            <FaceChips captured={captures} current={face} onRetake={handleRetake} />
           </div>
         </div>
       )}

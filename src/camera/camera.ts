@@ -37,8 +37,8 @@ export function grabGrid(video: HTMLVideoElement, canvas: HTMLCanvasElement): Pi
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
   const { x, y, size } = gridRect(video.videoWidth, video.videoHeight)
-  canvas.width = SAMPLE_SIZE
-  canvas.height = SAMPLE_SIZE
+  if (canvas.width !== SAMPLE_SIZE) canvas.width = SAMPLE_SIZE
+  if (canvas.height !== SAMPLE_SIZE) canvas.height = SAMPLE_SIZE
   ctx.drawImage(video, x, y, size, size, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
   return ctx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
 }

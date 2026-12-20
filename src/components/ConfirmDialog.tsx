@@ -15,16 +15,31 @@ type ConfirmDialogProps = {
 export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, onConfirm, onCancel }: ConfirmDialogProps) {
   const id = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
+  // Keep the latest onCancel so the Escape listener always calls the current one.
+  const onCancelRef = useRef(onCancel)
+  const previousFocusRef = useRef<Element | null>(null)
 
   useEffect(() => {
+    onCancelRef.current = onCancel
+  }, [onCancel])
+
+  // Focus the cancel button only when open transitions to true; return focus on close.
+  useEffect(() => {
     if (!open) return
+    previousFocusRef.current = document.activeElement
     cancelRef.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
+      if (e.key === 'Escape') onCancelRef.current()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onCancel])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      const prev = previousFocusRef.current
+      if (prev instanceof HTMLElement && document.contains(prev)) {
+        prev.focus()
+      }
+    }
+  }, [open])
 
   if (!open) return null
   return (
