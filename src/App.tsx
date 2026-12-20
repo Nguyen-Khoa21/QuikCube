@@ -10,6 +10,7 @@ import { Solved } from './screens/Solved'
 import { useThemeSync } from './theme/useThemeSync'
 
 const GuidedSolve = lazy(() => import('./screens/GuidedSolve'))
+const Scan = lazy(() => import('./screens/Scan'))
 
 export const appRoutes = (
   <>
@@ -20,6 +21,7 @@ export const appRoutes = (
       <Route path="settings" element={<SettingsScreen />} />
     </Route>
     <Route element={<FocusLayout />}>
+      <Route path="scan" element={<Scan />} />
       <Route path="check" element={<EnterColors key="check" variant="check" />} />
       <Route path="enter" element={<EnterColors key="enter" />} />
       <Route path="solve" element={<GuidedSolve />} />

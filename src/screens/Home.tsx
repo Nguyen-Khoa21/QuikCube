@@ -11,7 +11,7 @@ export function Home() {
       <div>
         <h1 className="text-4xl sm:text-5xl">{t('home.title')}</h1>
         <p className="mt-4 max-w-prose text-lg text-ink-muted">{t('home.lead')}</p>
-        <ButtonLink to="/enter" className="mt-8 w-full sm:w-auto">
+        <ButtonLink to="/scan" className="mt-8 w-full sm:w-auto">
           {t('home.start')}
           <ArrowRight aria-hidden="true" size={22} strokeWidth={2.5} />
         </ButtonLink>

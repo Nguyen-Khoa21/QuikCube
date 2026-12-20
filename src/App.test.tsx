@@ -13,10 +13,10 @@ describe('app shell', () => {
     expect(within(nav).getByRole('link', { name: 'Solve' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('home has one primary action that leads to color entry', () => {
+  it('home has one primary action that leads to scanning', () => {
     renderAt('/', appRoutes)
     expect(screen.getByRole('heading', { level: 1, name: 'Solve your cube, one move at a time' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Solve my cube' })).toHaveAttribute('href', '/enter')
+    expect(screen.getByRole('link', { name: 'Solve my cube' })).toHaveAttribute('href', '/scan')
   })
 
   it('navigates to the timer placeholder', async () => {

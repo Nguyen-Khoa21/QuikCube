@@ -1,0 +1,239 @@
+import { Camera, SwitchCamera, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router'
+import { Button, ButtonLink } from '../components/Button'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { cameraAvailability, openCamera, stopStream, type CameraFacing } from '../camera/camera'
+import { cameraErrorKind, type CameraErrorKind } from '../camera/errors'
+import type { Face } from '../cube/types'
+import { useScanStore } from '../store/scan-store'
+import { useSettings } from '../store/settings-store'
+import { useSolveStore } from '../store/solve-store'
+import { createSteadyTracker, frameIssue, type FrameIssue } from '../vision/auto-capture'
+import { classifyCube, type FaceSamples } from '../vision/classify'
+import { rgbToLab } from '../vision/color'
+import { toDisplayOrder, type CellSample } from '../vision/sample'
+import { FaceChips } from './scan/FaceChips'
+import { GuideGrid } from './scan/GuideGrid'
+import { SCAN_ORDER, nextFace } from './scan/scan-order'
+import { TurnHint } from './scan/TurnHint'
+import { useFaceSampler } from './scan/useFaceSampler'
+
+type Phase = 'intro' | 'starting' | 'live' | 'error'
+
+export default function Scan() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const captures = useScanStore((s) => s.captures)
+  const capture = useScanStore((s) => s.capture)
+  const retake = useScanStore((s) => s.retake)
+  const resetScan = useScanStore((s) => s.reset)
+  const loadScan = useSolveStore((s) => s.loadScan)
+  const facing = useSettings((s) => s.camera)
+  const setFacing = useSettings((s) => s.setCamera)
+
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const trackerRef = useRef(createSteadyTracker())
+  const [phase, setPhase] = useState<Phase>('intro')
+  const [error, setError] = useState<CameraErrorKind>('unknown')
+  const [mirrored, setMirrored] = useState(true)
+  const [cells, setCells] = useState<CellSample[] | null>(null)
+  const [issue, setIssue] = useState<FrameIssue | 'hold' | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const [exitOpen, setExitOpen] = useState(false)
+
+  const face = nextFace(captures)
+  const capturedCenters = useMemo(() => Object.values(captures).map((colors) => rgbToLab(colors[4])), [captures])
+  const anyCaptured = capturedCenters.length > 0
+
+  // Every visit starts a fresh scan. The camera is always switched off when leaving.
+  useEffect(() => {
+    resetScan()
+    return () => stopStream(streamRef.current)
+  }, [resetScan])
+
+  const start = useCallback(async (want: CameraFacing) => {
+    const availability = cameraAvailability()
+    if (availability !== 'ok') {
+      setError(availability)
+      setPhase('error')
+      return
+    }
+    setPhase('starting')
+    stopStream(streamRef.current)
+    streamRef.current = null
+    try {
+      const stream = await openCamera(want)
+      streamRef.current = stream
+      // Laptop webcams often don't report a facing mode; they face the user.
+      const reported = stream.getVideoTracks()[0]?.getSettings().facingMode
+      setMirrored(reported ? reported === 'user' : want === 'user')
+      setPhase('live')
+    } catch (err) {
+      setError(cameraErrorKind(err))
+      setPhase('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (phase !== 'live' || !video) return
+    video.srcObject = streamRef.current
+    const playing = video.play()
+    if (playing) playing.catch(() => {})
+  }, [phase])
+
+  const takeFace = useCallback(
+    (target: Face, frame: readonly CellSample[]) => {
+      capture(target, frame.map((c) => c.rgb))
+      trackerRef.current.reset()
+      setIssue(null)
+      setAnnouncement(t('scan.captured', { face: t(`faces.${target}`) }))
+    },
+    [capture, t],
+  )
+
+  const handleCells = useCallback(
+    (frame: CellSample[], now: number) => {
+      setCells(frame)
+      if (!face) return
+      const problem = frameIssue(frame, capturedCenters)
+      if (problem) {
+        trackerRef.current.reset()
+        setIssue(problem)
+        return
+      }
+      setIssue('hold')
+      if (trackerRef.current.push(frame.map((c) => c.lab), now)) takeFace(face, frame)
+    },
+    [face, capturedCenters, takeFace],
+  )
+
+  useFaceSampler(videoRef, phase === 'live' && face !== null, handleCells)
+
+  // All six faces in: read the colors and move on to checking them.
+  useEffect(() => {
+    if (phase !== 'live' || SCAN_ORDER.some((f) => !captures[f])) return
+    stopStream(streamRef.current)
+    streamRef.current = null
+    const { stickers, unsure } = classifyCube(captures as FaceSamples)
+    loadScan(stickers, unsure)
+    navigate('/check')
+  }, [phase, captures, loadScan, navigate])
+
+  function flipCamera() {
+    const other: CameraFacing = facing === 'user' ? 'environment' : 'user'
+    setFacing(other)
+    void start(other)
+  }
+
+  function exit() {
+    if (anyCaptured) setExitOpen(true)
+    else navigate('/')
+  }
+
+  const byHand = (
+    <ButtonLink to="/enter" variant={phase === 'error' ? 'primary' : 'secondary'} className="w-full sm:w-auto">
+      {t('scan.byHand')}
+    </ButtonLink>
+  )
+
+  return (
+    <div>
+      <Button variant="ghost" className="-ml-3" onClick={exit}>
+        <X aria-hidden="true" size={22} />
+        {t('scan.exit')}
+      </Button>
+      <h1 className="mt-2 text-3xl sm:text-4xl">{t('scan.title')}</h1>
+
+      {phase === 'intro' && (
+        <div className="mt-4 max-w-prose">
+          <p className="text-lg">{t('scan.lead')}</p>
+          <p className="mt-3 text-ink-muted">{t('scan.hold')}</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button onClick={() => void start(facing)} className="w-full sm:w-auto">
+              <Camera aria-hidden="true" size={22} />
+              {t('scan.start')}
+            </Button>
+            {byHand}
+          </div>
+        </div>
+      )}
+
+      {phase === 'error' && (
+        <div className="mt-4 max-w-prose">
+          <p role="alert" className="font-bold text-danger">
+            {t(`scan.error.${error}`)}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {byHand}
+            {error !== 'insecure' && error !== 'unsupported' && (
+              <Button variant="secondary" onClick={() => void start(facing)}>
+                {t('scan.tryAgain')}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {(phase === 'starting' || phase === 'live') && (
+        <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-3">
+            <div className="relative mx-auto aspect-square w-full max-w-[26rem] overflow-hidden rounded-card border-[2.5px] border-ink bg-cube-body">
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                aria-label={t('scan.videoLabel')}
+                className={`h-full w-full object-cover ${mirrored ? '-scale-x-100' : ''}`}
+              />
+              {phase === 'live' && <GuideGrid cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} />}
+              {phase === 'starting' && (
+                <p className="absolute inset-0 flex items-center justify-center font-bold text-surface">{t('scan.starting')}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button onClick={() => face && cells && takeFace(face, cells)} disabled={!face || !cells}>
+                <Camera aria-hidden="true" size={20} />
+                {t('scan.capture')}
+              </Button>
+              <Button variant="secondary" onClick={flipCamera}>
+                <SwitchCamera aria-hidden="true" size={20} />
+                {t('scan.flip')}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            {face && (
+              <>
+                <p className="font-mono font-bold">{t('scan.progress', { current: SCAN_ORDER.indexOf(face) + 1 })}</p>
+                <p className="font-heading text-2xl font-bold">{t(`scan.hint.${face}`)}</p>
+                <TurnHint face={face} />
+              </>
+            )}
+            <p aria-live="polite" className="min-h-[1lh] font-bold">
+              {issue ? t(`scan.issue.${issue}`) : ''}
+            </p>
+            <p aria-live="polite" className="sr-only">
+              {announcement}
+            </p>
+            <FaceChips captured={captures} current={face} onRetake={retake} />
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={exitOpen}
+        title={t('scan.exitConfirmTitle')}
+        body={t('scan.exitConfirmBody')}
+        confirmLabel={t('scan.exitConfirmYes')}
+        cancelLabel={t('scan.exitConfirmNo')}
+        onConfirm={() => navigate('/')}
+        onCancel={() => setExitOpen(false)}
+      />
+    </div>
+  )
+}
