@@ -28,7 +28,7 @@ export function CubeNet({ stickers, highlighted, unsure = NONE }: CubeNetProps) 
                 highlighted.has(index)
                   ? 'outline-2 outline-offset-1 outline-danger'
                   : unsure.has(index)
-                    ? 'outline-2 outline-offset-1 outline-accent'
+                    ? 'outline-2 outline-offset-1 outline-ink'
                     : ''
               }`}
               style={{

@@ -12,6 +12,9 @@ vi.mock('../solver/client', () => ({
 }))
 
 const SCRAMBLED = parseStickerParam('WWWWWWWRRBBBYRRYRRRYYRGGRGGYOOYYBYYBGGGOOGOOGOOOWBBWBB')!
+// Swap positions 0 (W→B) and 9 (B→W): keeps all counts at 9, but corners URF and ULB become
+// impossible pieces → badPiece error highlighting stickers {0, 8, 9, 20, 36, 47}.
+const INVALID = parseStickerParam('BWWWWWWRRWBBYRRYRRRYYRGGRGGYOOYYBYYBGGGOOGOOGOOOWBBWBB')!
 
 const routes = (
   <>
@@ -51,6 +54,33 @@ describe('Check colors', () => {
     expect(screen.queryByRole('button', { name: 'Clear all' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Scan again' }))
     expect(screen.getByText('scan page')).toBeInTheDocument()
+  })
+
+  it('tab shows unsure count when a face has unsure stickers', () => {
+    // Right face stickers are indices 9–17; marking 9 and 10 as unsure gives count 2
+    useSolveStore.getState().loadScan(SCRAMBLED, [9, 10])
+    renderAt('/check', routes)
+    // Right tab's accessible name must include "2 not sure"
+    expect(screen.getByRole('button', { name: /Right.*2 not sure/ })).toBeInTheDocument()
+    // Front face has no unsure stickers → button name has no "not sure"
+    expect(screen.queryByRole('button', { name: /Front.*not sure/ })).not.toBeInTheDocument()
+  })
+
+  it('a sticker that is both unsure and flagged is not announced as "not sure"', () => {
+    // Sticker 9 is unsure AND badPiece-highlighted in INVALID; screen opens on Right face
+    useSolveStore.getState().loadScan(INVALID, [9])
+    renderAt('/check', routes)
+    const right = screen.getByRole('group', { name: 'Right face' })
+    expect(within(right).queryByRole('button', { name: /not sure/ })).not.toBeInTheDocument()
+    expect(within(right).queryByTestId('unsure-badge')).not.toBeInTheDocument()
+  })
+
+  it('opens on Left face when unsure stickers are on both Left and Top, because L comes before U in entry order', () => {
+    // Sticker 36 is L face (FACE_BASE[L]=36); sticker 0 is U face (FACE_BASE[U]=0)
+    // ENTRY_ORDER = [F, R, B, L, U, D] → L (index 36) is found before U (index 0)
+    useSolveStore.getState().loadScan(SCRAMBLED, [0, 36])
+    renderAt('/check', routes)
+    expect(screen.getByRole('group', { name: 'Left face' })).toBeInTheDocument()
   })
 
   it('solves a cube that reads correctly', async () => {

@@ -143,6 +143,7 @@ export const en = {
     unsureOne: '1 sticker was hard to read. It has a ? mark.',
     unsureMany: '{{n}} stickers were hard to read. They have a ? mark.',
     stickerUnsure: '{{label}}, not sure',
+    tabUnsure: '{{n}} not sure',
     scanAgain: 'Scan again',
     download: 'Download scan data',
   },

@@ -21,10 +21,10 @@ export function StickerCell({ color, label, disabled, flagged, unsure = false, o
       aria-invalid={flagged || undefined}
       disabled={disabled}
       onClick={onClick}
-      className={`relative flex aspect-square min-h-16 items-center justify-center rounded-[10px] font-mono text-xl font-bold disabled:cursor-default ${
+      className={`relative flex aspect-square min-h-16 items-center justify-center rounded-[10px] font-mono text-xl font-bold disabled:cursor-default focus-visible:outline-solid focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-focus ${
         color ? '' : 'border-2 border-dashed border-ink-muted bg-surface text-ink-muted'
       } ${flagged ? 'outline-[3px] outline-offset-2 outline-dashed outline-danger' : ''} ${
-        showUnsure ? 'outline-[3px] outline-offset-2 outline-accent' : ''
+        showUnsure ? 'outline-[3px] outline-offset-2 outline-ink' : ''
       }`}
       style={color ? { backgroundColor: STICKER_HEX[color], color: STICKER_TEXT_HEX[color] } : undefined}
     >

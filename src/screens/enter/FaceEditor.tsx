@@ -30,7 +30,7 @@ export function FaceEditor({ face, stickers, highlighted, unsure = NONE, onPaint
         const baseLabel = isCenter
           ? t('enter.centerLabel', { color: colorName })
           : t('enter.stickerLabel', { row: Math.floor(k / 3) + 1, col: (k % 3) + 1, color: colorName })
-        const label = unsure.has(index) ? t('check.stickerUnsure', { label: baseLabel }) : baseLabel
+        const label = unsure.has(index) && !highlighted.has(index) ? t('check.stickerUnsure', { label: baseLabel }) : baseLabel
         return (
           <StickerCell
             key={index}

@@ -100,7 +100,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
 
       <div className="mt-6 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex flex-col items-center gap-4">
-          <FaceTabs selected={face} stickers={stickers} onSelect={setFace} />
+          <FaceTabs selected={face} stickers={stickers} unsure={unsure} onSelect={setFace} />
           <p className="max-w-sm text-center">{t(`enter.hint.${face}`)}</p>
           <FaceEditor face={face} stickers={stickers} highlighted={highlighted} unsure={unsure} onPaint={handlePaint} />
           <div className="w-full max-w-md">
@@ -185,7 +185,7 @@ function DownloadScanData() {
     link.href = url
     link.download = `scan-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
     link.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   return (

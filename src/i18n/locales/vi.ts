@@ -145,6 +145,7 @@ export const vi: Messages = {
     unsureOne: 'Có 1 nhãn màu khó đọc. Nhãn đó có dấu ?.',
     unsureMany: 'Có {{n}} nhãn màu khó đọc. Các nhãn đó có dấu ?.',
     stickerUnsure: '{{label}}, chưa chắc',
+    tabUnsure: '{{n}} ô chưa chắc',
     scanAgain: 'Quét lại',
     download: 'Tải dữ liệu quét',
   },

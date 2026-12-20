@@ -20,8 +20,8 @@ export const appRoutes = (
       <Route path="settings" element={<SettingsScreen />} />
     </Route>
     <Route element={<FocusLayout />}>
-      <Route path="check" element={<EnterColors variant="check" />} />
-      <Route path="enter" element={<EnterColors />} />
+      <Route path="check" element={<EnterColors key="check" variant="check" />} />
+      <Route path="enter" element={<EnterColors key="enter" />} />
       <Route path="solve" element={<GuidedSolve />} />
       <Route path="solved" element={<Solved />} />
     </Route>
