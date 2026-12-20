@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { FocusLayout } from './components/FocusLayout'
@@ -5,7 +6,10 @@ import { ComingSoon } from './screens/ComingSoon'
 import { EnterColors } from './screens/EnterColors'
 import { Home } from './screens/Home'
 import { SettingsScreen } from './screens/SettingsScreen'
+import { Solved } from './screens/Solved'
 import { useThemeSync } from './theme/useThemeSync'
+
+const GuidedSolve = lazy(() => import('./screens/GuidedSolve'))
 
 export const appRoutes = (
   <>
@@ -17,6 +21,8 @@ export const appRoutes = (
     </Route>
     <Route element={<FocusLayout />}>
       <Route path="enter" element={<EnterColors />} />
+      <Route path="solve" element={<GuidedSolve />} />
+      <Route path="solved" element={<Solved />} />
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
   </>
