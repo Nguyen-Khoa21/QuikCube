@@ -35,6 +35,8 @@ export default function Scan() {
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const mountedRef = useRef(true)
+  const startCountRef = useRef(0)
   const trackerRef = useRef(createSteadyTracker())
   const [phase, setPhase] = useState<Phase>('intro')
   const [error, setError] = useState<CameraErrorKind>('unknown')
@@ -50,8 +52,12 @@ export default function Scan() {
 
   // Every visit starts a fresh scan. The camera is always switched off when leaving.
   useEffect(() => {
+    mountedRef.current = true
     resetScan()
-    return () => stopStream(streamRef.current)
+    return () => {
+      mountedRef.current = false
+      stopStream(streamRef.current)
+    }
   }, [resetScan])
 
   const start = useCallback(async (want: CameraFacing) => {
@@ -64,14 +70,20 @@ export default function Scan() {
     setPhase('starting')
     stopStream(streamRef.current)
     streamRef.current = null
+    const startId = ++startCountRef.current
     try {
       const stream = await openCamera(want)
+      if (!mountedRef.current || startCountRef.current !== startId) {
+        stopStream(stream)
+        return
+      }
       streamRef.current = stream
       // Laptop webcams often don't report a facing mode; they face the user.
       const reported = stream.getVideoTracks()[0]?.getSettings().facingMode
       setMirrored(reported ? reported === 'user' : want === 'user')
       setPhase('live')
     } catch (err) {
+      if (!mountedRef.current) return
       setError(cameraErrorKind(err))
       setPhase('error')
     }

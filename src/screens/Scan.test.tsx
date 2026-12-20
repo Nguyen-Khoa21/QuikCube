@@ -164,4 +164,22 @@ describe('Scan', () => {
     expect(screen.getByText('home page')).toBeInTheDocument()
     expect(stop).toHaveBeenCalled()
   })
+
+  it('stops a camera stream that arrives after the screen unmounts', async () => {
+    let resolve!: (stream: MediaStream) => void
+    const pending = new Promise<MediaStream>((res) => { resolve = res })
+    vi.mocked(openCamera).mockReturnValue(pending)
+
+    const lateStop = vi.fn()
+    const lateStream = {
+      getTracks: () => [{ stop: lateStop }],
+      getVideoTracks: () => [{ getSettings: () => ({ facingMode: 'user' }) }],
+    } as unknown as MediaStream
+
+    const { user, unmount } = renderAt('/scan', routes)
+    await user.click(screen.getByRole('button', { name: 'Turn on camera' }))
+    unmount()
+    await act(async () => { resolve(lateStream) })
+    expect(lateStop).toHaveBeenCalled()
+  })
 })
