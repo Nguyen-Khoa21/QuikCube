@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { SUPPORTED_LANGUAGES, type Language } from '../i18n'
+import type { CameraFacing } from '../camera/camera'
 import { useSettings, type Speed, type ThemeMode } from '../store/settings-store'
 
 export function SettingsScreen() {
@@ -9,6 +10,8 @@ export function SettingsScreen() {
   const setThemeMode = useSettings((s) => s.setThemeMode)
   const speed = useSettings((s) => s.speed)
   const setSpeed = useSettings((s) => s.setSpeed)
+  const camera = useSettings((s) => s.camera)
+  const setCamera = useSettings((s) => s.setCamera)
   const language = (i18n.resolvedLanguage ?? 'en') as Language
 
   return (
@@ -42,6 +45,16 @@ export function SettingsScreen() {
           { value: 'fast', label: t('settings.speedFast') },
         ]}
         onChange={setSpeed}
+      />
+      <ChoiceGroup<CameraFacing>
+        legend={t('settings.camera')}
+        name="camera"
+        value={camera}
+        options={[
+          { value: 'user', label: t('settings.cameraUser') },
+          { value: 'environment', label: t('settings.cameraEnvironment') },
+        ]}
+        onChange={setCamera}
       />
     </section>
   )

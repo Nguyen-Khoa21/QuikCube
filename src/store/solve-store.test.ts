@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { emptyStickers } from '../cube/state'
+import { emptyStickers, solvedStickers } from '../cube/state'
 import { useSolveStore } from './solve-store'
 
 const store = () => useSolveStore.getState()
@@ -44,5 +44,28 @@ describe('solve store', () => {
     store().clearSolve()
     expect(store().moves).toEqual([])
     expect(store().stickers[0]).toBe('R')
+  })
+
+  it('loads a scan with the stickers to double-check', () => {
+    store().startSolve(['R'], 0)
+    store().loadScan(solvedStickers(), [0, 9])
+    expect(store().stickers).toEqual(solvedStickers())
+    expect(store().unsure).toEqual([0, 9])
+    expect(store().moves).toEqual([])
+  })
+
+  it('painting a sticker takes it off the unsure list', () => {
+    store().loadScan(solvedStickers(), [0, 9])
+    store().paint(0, 'W')
+    expect(store().unsure).toEqual([9])
+  })
+
+  it('clearing or loading stickers forgets the unsure list', () => {
+    store().loadScan(solvedStickers(), [0])
+    store().clearStickers()
+    expect(store().unsure).toEqual([])
+    store().loadScan(solvedStickers(), [0])
+    store().loadStickers(solvedStickers())
+    expect(store().unsure).toEqual([])
   })
 })
