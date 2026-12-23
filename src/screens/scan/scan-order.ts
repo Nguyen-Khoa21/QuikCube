@@ -11,6 +11,9 @@ export const SCAN_ORDER: readonly Face[] = ['F', 'R', 'B', 'L', 'U', 'D']
  */
 export const SCAN_TURNS: readonly string[] = ['', 'y', 'y', 'y', "y x'", 'x2']
 
+/** The face whose center is on top while each face points at the camera, following SCAN_TURNS. */
+export const SCAN_TOP: Record<Face, Face> = { F: 'U', R: 'U', B: 'U', L: 'U', U: 'B', D: 'F' }
+
 /** The next face still to scan, in scan order, or null when all six are done. */
 export function nextFace(captured: Partial<Record<Face, unknown>>): Face | null {
   return SCAN_ORDER.find((face) => !captured[face]) ?? null

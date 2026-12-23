@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { Button, ButtonLink } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { isCenter, parseStickerParam } from '../cube/state'
+import { straightenFaces } from '../cube/straighten'
 import { FACE_BASE, type Color, type Face } from '../cube/types'
 import { validateStickers } from '../cube/validate'
 import { solve, warmUpSolver } from '../solver/client'
@@ -38,6 +39,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
   const unsureList = useSolveStore((s) => s.unsure)
   const paint = useSolveStore((s) => s.paint)
   const loadStickers = useSolveStore((s) => s.loadStickers)
+  const rearrange = useSolveStore((s) => s.rearrange)
   const clearStickers = useSolveStore((s) => s.clearStickers)
   const startSolve = useSolveStore((s) => s.startSolve)
   const isCheck = variant === 'check'
@@ -46,6 +48,10 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
   const [face, setFace] = useState<Face>(() => (isCheck ? firstUnsureFace(unsureList) : 'F'))
   const [status, setStatus] = useState<Status>('idle')
   const [confirmClear, setConfirmClear] = useState(false)
+  /** The user says the scanned colors match their cube, so the ? marks go away. */
+  const [confirmed, setConfirmed] = useState(false)
+  /** Faces that were scanned at the wrong angle and have been turned to fit. */
+  const [turnedFaces, setTurnedFaces] = useState<Face[]>([])
 
   const stateParam = params.get('state')
   useEffect(() => {
@@ -59,7 +65,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
   const result = useMemo(() => validateStickers(stickers), [stickers])
   const errors = useMemo(() => (result.ok ? [] : result.errors), [result])
   const highlighted = useMemo(() => highlightedStickers(errors), [errors])
-  const unsure = useMemo(() => new Set(isCheck ? unsureList : []), [isCheck, unsureList])
+  const unsure = useMemo(() => new Set(isCheck && !confirmed ? unsureList : []), [isCheck, confirmed, unsureList])
   const anyPainted = stickers.some((s, i) => s !== null && !isCenter(i))
 
   async function handleSolve() {
@@ -81,7 +87,26 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
   function handlePaint(index: number) {
     setStatus('idle')
     paint(index, brush)
+    if (confirmed) straighten()
   }
+
+  function handleConfirm(checked: boolean) {
+    setStatus('idle')
+    setConfirmed(checked)
+    if (checked) straighten()
+  }
+
+  /** The colors are right but no real cube looks like this: a face was probably held at the wrong angle. */
+  function straighten() {
+    const current = useSolveStore.getState().stickers
+    if (validateStickers(current).ok) return
+    const fix = straightenFaces(current)
+    if (!fix) return
+    rearrange(fix.source)
+    setTurnedFaces(fix.faces)
+  }
+
+  const cannotFit = confirmed && errors.length > 0 && errors.every((e) => e.kind !== 'empty' && e.kind !== 'count')
 
   return (
     <div>
@@ -116,7 +141,22 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
             </div>
           </div>
 
+          {isCheck && (
+            <label className="flex min-h-11 items-center gap-3 rounded-button border-[2.5px] border-ink bg-surface px-4 py-3 font-bold">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => handleConfirm(e.target.checked)}
+                className="h-6 w-6 shrink-0 accent-[var(--qc-accent)]"
+              />
+              {t('check.confirm')}
+            </label>
+          )}
+
           <div aria-live="polite" className="flex flex-col gap-2">
+            {turnedFaces.length > 0 && (
+              <p>{t('check.turned', { faces: turnedFaces.map((f) => t(`faces.${f}`)).join(', ') })}</p>
+            )}
             {result.ok && status === 'idle' && (
               <p className="flex items-start gap-2 font-bold text-success">
                 <CircleCheck aria-hidden="true" size={22} className="mt-0.5 shrink-0" />
@@ -129,6 +169,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
                 {errorMessage(t, e)}
               </p>
             ))}
+            {cannotFit && <p>{t('check.cannotFit')}</p>}
             {status === 'alreadySolved' && <p className="font-bold">{t('enter.alreadySolved')}</p>}
             {status === 'failed' && <p className="font-bold text-danger">{t('enter.solverFailed')}</p>}
           </div>
@@ -147,7 +188,8 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
                 {t('enter.clear')}
               </Button>
             )}
-            {isCheck && import.meta.env.DEV && <DownloadScanData />}
+            {/* Once a face is turned, the raw captures no longer line up with the stickers. */}
+            {isCheck && import.meta.env.DEV && turnedFaces.length === 0 && <DownloadScanData />}
           </div>
         </div>
       </div>

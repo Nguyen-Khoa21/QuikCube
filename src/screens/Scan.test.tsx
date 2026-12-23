@@ -96,6 +96,24 @@ describe('Scan', () => {
     expect(stop).toHaveBeenCalled()
   })
 
+  it('shows over the video which center to aim at and which goes on top', async () => {
+    await startCamera()
+    const expected = [
+      ['green', 'white'],
+      ['red', 'white'],
+      ['blue', 'white'],
+      ['orange', 'white'],
+      ['white', 'blue'],
+      ['yellow', 'green'],
+    ]
+    for (const [i, [center, top]] of expected.entries()) {
+      expect(screen.getByText(`Point the ${center} center here`)).toBeInTheDocument()
+      expect(screen.getByText(`With ${top} on top`)).toBeInTheDocument()
+      expect(screen.getByTestId('target-center')).toBeInTheDocument()
+      if (i < 5) holdSteady(SCAN_ORDER[i])
+    }
+  })
+
   it('waits for the cube to be held still', async () => {
     await startCamera()
     act(() => sampler.push!(cellsOf('F'), 0))

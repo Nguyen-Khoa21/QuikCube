@@ -83,6 +83,47 @@ describe('Check colors', () => {
     expect(screen.getByRole('group', { name: 'Left face' })).toBeInTheDocument()
   })
 
+  it('clears every ? mark when the user confirms the colors, without repainting', async () => {
+    useSolveStore.getState().loadScan(SCRAMBLED, [9, 10, 36])
+    const { user } = renderAt('/check', routes)
+    const box = screen.getByRole('checkbox', { name: 'I checked: these colors match my cube' })
+    expect(box).not.toBeChecked()
+    await user.click(box)
+    expect(screen.queryByTestId('unsure-badge')).not.toBeInTheDocument()
+    expect(screen.queryByText(/hard to read/)).not.toBeInTheDocument()
+    expect(useSolveStore.getState().stickers).toEqual(SCRAMBLED)
+    await user.click(screen.getByRole('button', { name: 'Solve it' }))
+    expect(await screen.findByText('solve page')).toBeInTheDocument()
+  })
+
+  it('brings the ? marks back when the box is unticked', async () => {
+    useSolveStore.getState().loadScan(SCRAMBLED, [9])
+    const { user } = renderAt('/check', routes)
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByText('1 sticker was hard to read. It has a ? mark.')).toBeInTheDocument()
+  })
+
+  it('turns a face that was scanned at the wrong angle once the colors are confirmed', async () => {
+    // Back face (45–53) held a quarter turn off.
+    const turned = SCRAMBLED.map((c, i) => (i < 45 ? c : SCRAMBLED[45 + [6, 3, 0, 7, 4, 1, 8, 5, 2][i - 45]]))
+    useSolveStore.getState().loadScan(turned, [])
+    const { user } = renderAt('/check', routes)
+    expect(screen.getByRole('button', { name: 'Solve it' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByText(/Turned to fit the rest of the cube: Back\./)).toBeInTheDocument()
+    expect(useSolveStore.getState().stickers).toEqual(SCRAMBLED)
+    expect(screen.getByRole('button', { name: 'Solve it' })).toBeEnabled()
+  })
+
+  it('says so when the confirmed colors can’t be a real cube', async () => {
+    useSolveStore.getState().loadScan(INVALID, [])
+    const { user } = renderAt('/check', routes)
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByText(/No real cube looks like this/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Solve it' })).toBeDisabled()
+  })
+
   it('solves a cube that reads correctly', async () => {
     useSolveStore.getState().loadScan(SCRAMBLED, [])
     const { user } = renderAt('/check', routes)

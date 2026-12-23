@@ -19,6 +19,8 @@ type SolveActions = {
   paint: (index: number, color: Color) => void
   loadStickers: (stickers: Sticker[]) => void
   loadScan: (stickers: Sticker[], unsure: number[]) => void
+  /** Moves stickers around: position i gets the sticker from position source[i]. ? marks move along. */
+  rearrange: (source: readonly number[]) => void
   clearStickers: () => void
   startSolve: (moves: string[], now?: number) => void
   next: () => void
@@ -45,6 +47,11 @@ export const useSolveStore = create<SolveData & SolveActions>()(
         }),
       loadStickers: (stickers) => set({ stickers: [...stickers], unsure: [], ...noSolve }),
       loadScan: (stickers, unsure) => set({ stickers: [...stickers], unsure: [...unsure], ...noSolve }),
+      rearrange: (source) =>
+        set((s) => ({
+          stickers: source.map((from) => s.stickers[from]),
+          unsure: source.flatMap((from, i) => (s.unsure.includes(from) ? [i] : [])),
+        })),
       clearStickers: () => set({ stickers: emptyStickers(), unsure: [] }),
       startSolve: (moves, now = Date.now()) => set({ moves, step: 0, startedAt: now, finishedAt: null, unsure: [] }),
       next: () => set((s) => ({ step: Math.min(s.step + 1, Math.max(s.moves.length - 1, 0)) })),

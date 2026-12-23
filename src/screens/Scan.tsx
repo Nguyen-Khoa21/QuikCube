@@ -254,7 +254,7 @@ export default function Scan() {
                 aria-label={t('scan.videoLabel')}
                 className={`h-full w-full object-cover ${mirrored ? '-scale-x-100' : ''}`}
               />
-              {phase === 'live' && <GuideGrid cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} />}
+              {phase === 'live' && <GuideGrid cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} face={face} />}
               {phase === 'starting' && (
                 <p role="status" className="absolute inset-0 flex items-center justify-center font-bold text-on-video [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">{t('scan.starting')}</p>
               )}
