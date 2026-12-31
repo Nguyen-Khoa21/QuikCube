@@ -1,3 +1,4 @@
+import type { CubeSize } from '../cube/types'
 import { median, rgbToLab, type Lab, type Rgb } from './color'
 
 /** The pixels of the guide-grid area only, as returned by CanvasRenderingContext2D.getImageData. */
@@ -17,13 +18,13 @@ export type CellSample = {
 const INSET = 0.25
 const GLARE_LEVEL = 245
 
-/** Splits the image into a 3×3 grid and samples the middle of each cell, row by row. */
-export function sampleFace(image: PixelImage): CellSample[] {
-  const cellW = image.width / 3
-  const cellH = image.height / 3
+/** Splits the image into a grid of size × size cells and samples the middle of each cell, row by row. */
+export function sampleFace(image: PixelImage, size: CubeSize = 3): CellSample[] {
+  const cellW = image.width / size
+  const cellH = image.height / size
   const cells: CellSample[] = []
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
       const x0 = Math.floor((col + INSET) * cellW)
       const x1 = Math.ceil((col + 1 - INSET) * cellW)
       const y0 = Math.floor((row + INSET) * cellH)
@@ -66,5 +67,6 @@ export function sampleFace(image: PixelImage): CellSample[] {
  */
 export function toDisplayOrder<T>(cells: readonly T[], mirrored: boolean): T[] {
   if (!mirrored) return [...cells]
-  return cells.map((_, i) => cells[Math.floor(i / 3) * 3 + (2 - (i % 3))])
+  const size = Math.sqrt(cells.length)
+  return cells.map((_, i) => cells[Math.floor(i / size) * size + (size - 1 - (i % size))])
 }

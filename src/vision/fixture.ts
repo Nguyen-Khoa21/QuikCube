@@ -1,4 +1,5 @@
 import type { CameraFacing } from '../camera/camera'
+import { sizeOf } from '../cube/state'
 import { FACES, type Color, type Face } from '../cube/types'
 import type { Rgb } from './color'
 import type { FaceSamples } from './classify'
@@ -20,8 +21,9 @@ export function scanFixture(
   stickers: readonly (Color | null)[],
   camera: CameraFacing,
 ): ScanFixture | null {
-  if (FACES.some((face) => captures[face]?.length !== 9)) return null
-  if (stickers.length !== 54 || stickers.some((s) => s === null)) return null
+  const size = sizeOf(stickers.length)
+  if (!size || FACES.some((face) => captures[face]?.length !== size * size)) return null
+  if (stickers.some((s) => s === null)) return null
   return {
     version: 1,
     camera,

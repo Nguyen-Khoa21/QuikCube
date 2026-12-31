@@ -4,12 +4,13 @@ import { Navigate, useNavigate } from 'react-router'
 import { Button, ButtonLink } from '../components/Button'
 import { CubeBadge } from '../components/CubeBadge'
 import { formatDuration } from '../lib/format'
-import { useSolveStore } from '../store/solve-store'
+import { stickersSize, useSolveStore } from '../store/solve-store'
 
 export function Solved() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const moves = useSolveStore((s) => s.moves)
+  const size = useSolveStore((s) => stickersSize(s.stickers))
   const startedAt = useSolveStore((s) => s.startedAt)
   const finishedAt = useSolveStore((s) => s.finishedAt)
   const reset = useSolveStore((s) => s.reset)
@@ -21,7 +22,7 @@ export function Solved() {
 
   return (
     <section className="flex flex-col items-center gap-6 py-10 text-center">
-      <CubeBadge solved className="w-32 motion-safe:animate-pop" />
+      <CubeBadge size={size} solved className="w-32 motion-safe:animate-pop" />
       <h1 className="text-5xl">{t('solved.title')}</h1>
       <dl className="grid grid-cols-2 gap-4">
         <div className="rounded-card border-[2.5px] border-ink bg-surface px-6 py-4">

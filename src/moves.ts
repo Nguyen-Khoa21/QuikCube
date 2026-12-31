@@ -1,6 +1,10 @@
-const MOVE_PATTERN = /^[URFDLB](2|')?$/
+const MOVE_PATTERN = /^[URFDLB]w?(2|')?$/
 
+/** The 18 turns of one outer layer. */
 export const ALL_MOVES: readonly string[] = ['U', 'R', 'F', 'D', 'L', 'B'].flatMap((f) => [f, `${f}'`, `${f}2`])
+
+/** The 18 turns of two layers together, for 4x4 and 5x5. */
+export const WIDE_MOVES: readonly string[] = ['U', 'R', 'F', 'D', 'L', 'B'].flatMap((f) => [`${f}w`, `${f}w'`, `${f}w2`])
 
 export function isMove(move: string): boolean {
   return MOVE_PATTERN.test(move)

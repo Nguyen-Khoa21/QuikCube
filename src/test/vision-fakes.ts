@@ -1,6 +1,7 @@
 import Cube from 'cubejs'
-import { faceletsToStickers } from '../cube/state'
-import { FACE_BASE, FACES, type Color, type Face } from '../cube/types'
+import { applyMoves } from '../cube/geometry'
+import { faceletsToStickers, sizeOf, solvedStickers } from '../cube/state'
+import { FACES, type Color, type CubeSize, type Face } from '../cube/types'
 import type { Rgb } from '../vision/color'
 import type { FaceSamples } from '../vision/classify'
 import type { PixelImage } from '../vision/sample'
@@ -55,13 +56,14 @@ export function lit(color: Rgb, lighting: Lighting, face: Face, random: () => nu
   return color.map((c, i) => clamp(c * tint[i] * gain + (random() * 2 - 1) * noise)) as unknown as Rgb
 }
 
-/** What the scanner would record for a cube (54 color letters) under some lighting. */
+/** What the scanner would record for a cube (54, 96 or 150 color letters) under some lighting. */
 export function fakeScan(stickers: readonly Color[], lighting: Lighting = {}): FaceSamples {
   const random = rng(lighting.seed ?? 1)
   const out = {} as Record<Face, Rgb[]>
-  for (const face of FACES) {
-    out[face] = stickers.slice(FACE_BASE[face], FACE_BASE[face] + 9).map((c) => lit(CAMERA_RGB[c], lighting, face, random))
-  }
+  const perFace = sizeOf(stickers.length)! ** 2
+  FACES.forEach((face, k) => {
+    out[face] = stickers.slice(k * perFace, (k + 1) * perFace).map((c) => lit(CAMERA_RGB[c], lighting, face, random))
+  })
   return out
 }
 
@@ -80,20 +82,29 @@ export function randomCube(seed: number): Color[] {
   return faceletsToStickers(cube.asString())
 }
 
+/** A 4x4 or 5x5 mixed up with outer and two-layer turns. */
+export function randomBigCube(size: Exclude<CubeSize, 3>, seed: number): Color[] {
+  const random = rng(seed)
+  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)]
+  const moves = Array.from({ length: 60 }, () => pick(FACES) + pick(['', 'w']) + pick(['', "'", '2']))
+  return applyMoves(solvedStickers(size), moves, size)
+}
+
 type FaceImageOptions = { size?: number; gap?: number; glare?: boolean }
 
-/** A square image of one face: 9 colored stickers on black plastic, like the guide-grid crop. */
+/** A square image of one face: colored stickers on black plastic, like the guide-grid crop. */
 export function faceImage(colors: readonly Rgb[], { size = 150, gap = 6, glare = false }: FaceImageOptions = {}): PixelImage {
   const data = new Uint8ClampedArray(size * size * 4)
-  const cell = size / 3
+  const n = Math.sqrt(colors.length)
+  const cell = size / n
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const col = Math.min(2, Math.floor(x / cell))
-      const row = Math.min(2, Math.floor(y / cell))
+      const col = Math.min(n - 1, Math.floor(x / cell))
+      const row = Math.min(n - 1, Math.floor(y / cell))
       const inX = x - col * cell
       const inY = y - row * cell
       const onSticker = inX >= gap && inX < cell - gap && inY >= gap && inY < cell - gap
-      let px: Rgb = onSticker ? colors[row * 3 + col] : [24, 22, 20]
+      let px: Rgb = onSticker ? colors[row * n + col] : [24, 22, 20]
       if (glare && row === 0 && col === 0 && inX < cell * 0.8 && inY < cell * 0.8) px = [255, 255, 255]
       const i = (y * size + x) * 4
       data[i] = px[0]

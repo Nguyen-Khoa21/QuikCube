@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { solvedStickers } from '../cube/state'
 import { FACE_BASE, FACES } from '../cube/types'
 import { validateStickers } from '../cube/validate'
-import { CAMERA_RGB, LIGHTING, fakeScan, randomCube, type Lighting } from '../test/vision-fakes'
-import { classifyCube } from './classify'
+import { CAMERA_RGB, LIGHTING, fakeScan, randomBigCube, randomCube, type Lighting } from '../test/vision-fakes'
+import { classifyCube, type FaceSamples } from './classify'
 import { labDistance, rgbToLab, type Rgb } from './color'
 
 const CUBES = Array.from({ length: 25 }, (_, n) => randomCube(n + 1))
@@ -74,6 +74,41 @@ describe('classifyCube', () => {
     expect(result.stickers[FACE_BASE.R]).toBe('R') // balanced assignment keeps it R
     expect(result.unsure).not.toContain(FACE_BASE.R + 1) // ratio≈0.40 < 0.6 → not flagged
     expect(result.unsure).toContain(FACE_BASE.R + 2) // ratio≈0.95 > 0.6 → flagged
+  })
+
+  describe.each([4, 5] as const)('on a %ix%i', (size) => {
+    const cubes = Array.from({ length: 15 }, (_, n) => randomBigCube(size, n + 1))
+
+    it('reads a solved cube with nothing unsure', () => {
+      const result = classifyCube(fakeScan(solvedStickers(size)))
+      expect(result.stickers).toEqual(solvedStickers(size))
+      expect(result.unsure).toEqual([])
+    })
+
+    it.each(Object.entries(LIGHTING) as [string, Lighting][])('reads 15 random cubes in %s light', (_, lighting) => {
+      cubes.forEach((cube, n) => {
+        const result = classifyCube(fakeScan(cube, { ...lighting, seed: n + 1 }))
+        expect(result.stickers).toEqual(cube)
+        expect(validateStickers(result.stickers).ok).toBe(true)
+      })
+    })
+  })
+
+  it('reads a 4x4 on cameras that show colors differently', () => {
+    const cameras: Record<string, Rgb>[] = [
+      { W: [226, 214, 190], Y: [232, 196, 40], R: [188, 30, 36], O: [240, 100, 30], B: [26, 70, 150], G: [28, 150, 76] },
+      { W: [240, 243, 250], Y: [225, 230, 90], R: [215, 50, 70], O: [255, 140, 70], B: [30, 110, 220], G: [70, 200, 110] },
+      { W: [150, 148, 140], Y: [150, 135, 30], R: [110, 18, 25], O: [160, 55, 20], B: [12, 35, 95], G: [15, 85, 50] },
+    ]
+    for (const camera of cameras) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const cube = randomBigCube(4, seed)
+        const samples = Object.fromEntries(
+          FACES.map((face, k) => [face, cube.slice(k * 16, (k + 1) * 16).map((c) => camera[c])]),
+        ) as Partial<FaceSamples> as FaceSamples
+        expect(classifyCube(samples).stickers).toEqual(cube)
+      }
+    }
   })
 
   it('needs 9 samples per face', () => {

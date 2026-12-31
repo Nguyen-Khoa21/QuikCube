@@ -3,11 +3,13 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GRID_SHARE } from '../../camera/camera'
 import { STICKER_HEX } from '../../cube/colors'
-import { DEFAULT_CENTERS, type Color, type Face } from '../../cube/types'
+import { isCenter } from '../../cube/state'
+import { DEFAULT_CENTERS, type Color, type CubeSize, type Face } from '../../cube/types'
 import type { CellSample } from '../../vision/sample'
 import { SCAN_TOP } from './scan-order'
 
 type GuideGridProps = {
+  size: CubeSize
   /** Live colors in display order (already flipped for a mirrored preview), or null before the first frame. */
   cells: readonly CellSample[] | null
   /** The cube is steady and about to be captured. */
@@ -17,14 +19,16 @@ type GuideGridProps = {
 }
 
 /**
- * A 3×3 grid over the camera view, the same 60% square that gets sampled, with a live dot per cell.
+ * A 3×3, 4×4 or 5×5 grid over the camera view, the same 60% square that gets sampled, with a live dot per cell.
  * Labels above and below say which center goes on top and which one goes in the ringed middle square.
+ * A 4×4 has neither, because its middle has no fixed color.
  * Hidden from screen readers: the written hint next to the video says the same thing.
  */
-export function GuideGrid({ cells, steady, face }: GuideGridProps) {
+export function GuideGrid({ size, cells, steady, face }: GuideGridProps) {
   const { t } = useTranslation()
-  const target = face && DEFAULT_CENTERS[face]
-  const top = face && DEFAULT_CENTERS[SCAN_TOP[face]]
+  const hasCenter = size % 2 === 1
+  const target = hasCenter && face && DEFAULT_CENTERS[face]
+  const top = hasCenter && face && DEFAULT_CENTERS[SCAN_TOP[face]]
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
       {top && (
@@ -41,23 +45,27 @@ export function GuideGrid({ cells, steady, face }: GuideGridProps) {
         </div>
       )}
       <div
-        className={`grid aspect-square grid-cols-3 grid-rows-3 rounded-[10px] border-[3px] transition-colors duration-200 drop-shadow-[0_0_3px_rgba(0,0,0,0.6)] ${
+        className={`grid aspect-square rounded-[10px] border-[3px] transition-colors duration-200 drop-shadow-[0_0_3px_rgba(0,0,0,0.6)] ${
           steady ? 'border-accent' : 'border-on-video'
         }`}
-        style={{ width: `${GRID_SHARE * 100}%` }}
+        style={{
+          width: `${GRID_SHARE * 100}%`,
+          gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${size}, minmax(0, 1fr))`,
+        }}
       >
-        {Array.from({ length: 9 }, (_, i) => (
+        {Array.from({ length: size * size }, (_, i) => (
           <div key={i} className="relative flex items-center justify-center border border-on-video/70">
-            {i === 4 && target && (
+            {isCenter(i, size) && target && (
               <span
                 data-testid="target-center"
-                className="absolute inset-[12%] rounded-full border-[6px] outline-2 outline-on-video"
+                className={`absolute rounded-full outline-2 outline-on-video ${size === 3 ? 'inset-[12%] border-[6px]' : 'inset-[8%] border-[5px]'}`}
                 style={{ borderColor: STICKER_HEX[target] }}
               />
             )}
             {cells && (
               <span
-                className="h-4 w-4 rounded-full border-2 border-on-video"
+                className={`rounded-full border-2 border-on-video ${size === 3 ? 'h-4 w-4' : 'h-3 w-3'}`}
                 style={{ backgroundColor: `rgb(${cells[i].rgb.join(' ')})` }}
               />
             )}

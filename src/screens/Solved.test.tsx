@@ -17,7 +17,7 @@ describe('Solved', () => {
   beforeEach(() => {
     useSolveStore.getState().reset()
     useSolveStore.getState().paint(0, 'R')
-    useSolveStore.getState().startSolve(['R', "U'"], 0)
+    useSolveStore.getState().startSolve({ moves: ['R', "U'"], stages: [], rotation: '' }, 0)
     useSolveStore.getState().finish(65_000)
   })
 

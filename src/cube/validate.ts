@@ -1,6 +1,6 @@
-import { CORNER_COLORS, CORNER_FACELETS, EDGE_COLORS, EDGE_FACELETS } from './facelets'
-import { stickersToFacelets } from './state'
-import { COLORS, type Color, type Sticker } from './types'
+import { CORNER_COLORS, cornerFacelets, EDGE_COLORS, edgeFacelets, wingFacelets } from './facelets'
+import { sizeOf, stickersToFacelets } from './state'
+import { COLORS, FACES, type Color, type Face, type Sticker } from './types'
 
 export type ValidationError =
   | { kind: 'empty'; n: number }
@@ -15,7 +15,9 @@ export type ValidationError =
 export type ValidationResult = { ok: true; facelets: string } | { ok: false; errors: ValidationError[] }
 
 export function validateStickers(stickers: readonly Sticker[]): ValidationResult {
-  if (stickers.length !== 54) throw new Error('A cube has 54 stickers')
+  const size = sizeOf(stickers.length)
+  if (!size) throw new Error('A cube has 54, 96 or 150 stickers')
+  const perColor = size * size
 
   const counts = new Map<Color, number>(COLORS.map((c) => [c, 0]))
   let empty = 0
@@ -26,11 +28,11 @@ export function validateStickers(stickers: readonly Sticker[]): ValidationResult
   const countError = (color: Color): ValidationError => ({ kind: 'count', color, n: counts.get(color)! })
 
   if (empty > 0) {
-    const tooMany = COLORS.filter((c) => counts.get(c)! > 9).map(countError)
+    const tooMany = COLORS.filter((c) => counts.get(c)! > perColor).map(countError)
     return { ok: false, errors: [{ kind: 'empty', n: empty }, ...tooMany] }
   }
 
-  const wrongCounts = COLORS.filter((c) => counts.get(c) !== 9).map(countError)
+  const wrongCounts = COLORS.filter((c) => counts.get(c) !== perColor).map(countError)
   if (wrongCounts.length > 0) return { ok: false, errors: wrongCounts }
 
   const facelets = stickersToFacelets(stickers as Color[])
@@ -40,13 +42,19 @@ export function validateStickers(stickers: readonly Sticker[]): ValidationResult
   return pieceErrors.length > 0 ? { ok: false, errors: pieceErrors } : { ok: true, facelets }
 }
 
-/** Checks a facelet string (9 of each face letter, distinct centers) against cube physics. */
+const OPPOSITE: Record<string, string> = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'B', B: 'F' }
+
+/** Checks a facelet string (right number of each face letter, distinct centers) against cube physics. */
 export function checkPieces(f: string): ValidationError[] {
+  const size = sizeOf(f.length)!
+  const corners = cornerFacelets(size)
+  const edges = edgeFacelets(size)
+  const wings = wingFacelets(size)
   const bad: number[] = []
 
   const cp: number[] = []
   const co: number[] = []
-  CORNER_FACELETS.forEach((pos, i) => {
+  corners.forEach((pos, i) => {
     let ori = 0
     while (ori < 3 && f[pos[ori]] !== 'U' && f[pos[ori]] !== 'D') ori++
     const piece =
@@ -62,7 +70,7 @@ export function checkPieces(f: string): ValidationError[] {
 
   const ep: number[] = []
   const eo: number[] = []
-  EDGE_FACELETS.forEach((pos, i) => {
+  edges.forEach((pos, i) => {
     const a = f[pos[0]]
     const b = f[pos[1]]
     let piece = EDGE_COLORS.findIndex((c) => c[0] === a && c[1] === b)
@@ -76,13 +84,26 @@ export function checkPieces(f: string): ValidationError[] {
     eo[i] = flip
   })
 
+  // Any two different wings can be told apart by their colors in order, and none can be flipped in place.
+  const wp = wings.map((pos) => {
+    const [a, b] = [f[pos[0]], f[pos[1]]]
+    if (a === b || OPPOSITE[a] === b) bad.push(...pos)
+    return FACES.indexOf(a as Face) * 6 + FACES.indexOf(b as Face)
+  })
+
   if (bad.length > 0) return [{ kind: 'badPiece', stickers: bad }]
 
-  const duplicates = [...duplicateStickers(cp, CORNER_FACELETS), ...duplicateStickers(ep, EDGE_FACELETS)]
+  const duplicates = [
+    ...duplicateStickers(cp, corners),
+    ...duplicateStickers(ep, edges),
+    ...duplicateStickers(wp, wings),
+  ]
   if (duplicates.length > 0) return [{ kind: 'duplicatePiece', stickers: duplicates }]
 
   const errors: ValidationError[] = []
   if (sum(co) % 3 !== 0) errors.push({ kind: 'twist' })
+  // A 4x4 has no middle edges or fixed centers to compare with, so the checks below don't apply to it.
+  if (size === 4) return errors
   if (sum(eo) % 2 !== 0) errors.push({ kind: 'flip' })
   if (parity(cp) !== parity(ep)) errors.push({ kind: 'parity' })
   return errors

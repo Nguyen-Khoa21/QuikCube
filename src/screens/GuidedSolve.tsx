@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate } from 'react-router'
 import { Button } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { formatMove, invertMoves, moveCaptionKey } from '../moves'
+import { formatMove, invertMoves, joinMoves, moveCaptionKey } from '../moves'
 import { CubePlayer } from '../player/CubePlayer'
 import { SPEED_TEMPO, useSettings } from '../store/settings-store'
-import { useSolveStore } from '../store/solve-store'
+import { stickersSize, useSolveStore } from '../store/solve-store'
 
 const AUTOPLAY_BASE_MS = 1600
 
@@ -15,6 +15,9 @@ export default function GuidedSolve() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const moves = useSolveStore((s) => s.moves)
+  const stages = useSolveStore((s) => s.stages)
+  const rotation = useSolveStore((s) => s.rotation)
+  const size = useSolveStore((s) => stickersSize(s.stickers))
   const step = useSolveStore((s) => s.step)
   const next = useSolveStore((s) => s.next)
   const back = useSolveStore((s) => s.back)
@@ -28,7 +31,7 @@ export default function GuidedSolve() {
   const [autoplay, setAutoplay] = useState(false)
   const [exitOpen, setExitOpen] = useState(false)
 
-  const setupAlg = useMemo(() => invertMoves(moves).join(' '), [moves])
+  const setupAlg = useMemo(() => joinMoves(rotation, ...invertMoves(moves)), [rotation, moves])
   const total = moves.length
   const isLast = step >= total - 1
   const move = moves[step]
@@ -69,6 +72,10 @@ export default function GuidedSolve() {
 
   const progress = t('solve.progress', { current: step + 1, total })
   const caption = t(moveCaptionKey(move))
+  const stageIndex = stages.filter((s) => s.start <= step).length - 1
+  const stage = stages[stageIndex]
+  const stageLabel =
+    stage && t('solve.stage', { current: stageIndex + 1, total: stages.length, name: t(`solve.stages.${stage.kind}`) })
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,6 +104,7 @@ export default function GuidedSolve() {
       <div className="grid items-center gap-6 md:grid-cols-2">
         <div className="mx-auto w-full max-w-[22rem]">
           <CubePlayer
+            size={size}
             setupAlg={setupAlg}
             moves={moves}
             step={step}
@@ -107,6 +115,8 @@ export default function GuidedSolve() {
         </div>
 
         <div>
+          {step === 0 && size % 2 === 0 && <p className="mb-4 max-w-prose">{t('solve.holdAny')}</p>}
+          {stageLabel && <p className="mb-3 font-bold text-ink-muted">{stageLabel}</p>}
           <p aria-hidden="true" className="font-mono text-7xl font-bold leading-none">
             {formatMove(move)}
           </p>
@@ -114,7 +124,7 @@ export default function GuidedSolve() {
             {caption}
           </p>
           <p data-testid="move-announcer" aria-live="polite" aria-atomic="true" className="sr-only">
-            {`${progress}. ${caption}`}
+            {`${stage?.start === step ? `${stageLabel}. ` : ''}${progress}. ${caption}`}
           </p>
 
           <div className="mt-6 grid grid-cols-3 gap-3">

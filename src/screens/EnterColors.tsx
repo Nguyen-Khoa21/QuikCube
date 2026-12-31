@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button, ButtonLink } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { isCenter, parseStickerParam } from '../cube/state'
+import { faceBase, isCenter, parseStickerParam, sizeOf } from '../cube/state'
 import { straightenFaces } from '../cube/straighten'
-import { FACE_BASE, type Color, type Face } from '../cube/types'
+import type { Color, CubeSize, Face } from '../cube/types'
 import { validateStickers } from '../cube/validate'
 import { solve, warmUpSolver } from '../solver/client'
 import { useScanStore } from '../store/scan-store'
 import { useSettings } from '../store/settings-store'
-import { useSolveStore } from '../store/solve-store'
+import { stickersSize, useSolveStore } from '../store/solve-store'
 import { scanFixture } from '../vision/fixture'
 import { ColorPalette } from './enter/ColorPalette'
 import { CubeNet } from './enter/CubeNet'
@@ -27,8 +27,9 @@ type EnterColorsProps = {
 }
 
 /** The first face, in entry order, with a sticker the scanner wasn't sure about. */
-function firstUnsureFace(unsure: readonly number[]): Face {
-  return ENTRY_ORDER.find((face) => unsure.some((i) => i >= FACE_BASE[face] && i < FACE_BASE[face] + 9)) ?? 'F'
+function firstUnsureFace(unsure: readonly number[], size: CubeSize): Face {
+  const hasUnsure = (face: Face) => unsure.some((i) => i >= faceBase(face, size) && i < faceBase(face, size) + size * size)
+  return ENTRY_ORDER.find(hasUnsure) ?? 'F'
 }
 
 export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
@@ -42,42 +43,57 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
   const rearrange = useSolveStore((s) => s.rearrange)
   const clearStickers = useSolveStore((s) => s.clearStickers)
   const startSolve = useSolveStore((s) => s.startSolve)
+  const cubeSize = useSettings((s) => s.cubeSize)
+  const setCubeSize = useSettings((s) => s.setCubeSize)
   const isCheck = variant === 'check'
+  const size = stickersSize(stickers)
+  /** A 4x4 has no fixed centers, so its sides are named by how the cube is held, not by color. */
+  const noCenters = size % 2 === 0
 
   const [brush, setBrush] = useState<Color>('W')
-  const [face, setFace] = useState<Face>(() => (isCheck ? firstUnsureFace(unsureList) : 'F'))
+  const [face, setFace] = useState<Face>(() => (isCheck ? firstUnsureFace(unsureList, size) : 'F'))
   const [status, setStatus] = useState<Status>('idle')
   const [confirmClear, setConfirmClear] = useState(false)
   /** The user says the scanned colors match their cube, so the ? marks go away. */
   const [confirmed, setConfirmed] = useState(false)
   /** Faces that were scanned at the wrong angle and have been turned to fit. */
   const [turnedFaces, setTurnedFaces] = useState<Face[]>([])
+  /** The right and left sides of a 4x4 were scanned in the opposite order and have been swapped. */
+  const [swapped, setSwapped] = useState(false)
 
   const stateParam = params.get('state')
+  const given = useMemo(() => (stateParam && !isCheck ? parseStickerParam(stateParam) : null), [stateParam, isCheck])
+  const givenSize = given && sizeOf(given.length)
   useEffect(() => {
-    if (!stateParam || isCheck) return
-    const parsed = parseStickerParam(stateParam)
-    if (parsed) loadStickers(parsed)
-  }, [stateParam, isCheck, loadStickers])
+    if (!given || !givenSize) return
+    setCubeSize(givenSize)
+    loadStickers(given)
+  }, [given, givenSize, setCubeSize, loadStickers])
 
-  useEffect(() => warmUpSolver(), [])
+  // Hand entry is for the size picked on the home screen. A scan already has its own size.
+  const wantedSize = isCheck ? size : (givenSize ?? cubeSize)
+  useEffect(() => {
+    if (!given && size !== wantedSize) clearStickers(wantedSize)
+  }, [given, size, wantedSize, clearStickers])
+
+  useEffect(() => warmUpSolver(wantedSize), [wantedSize])
 
   const result = useMemo(() => validateStickers(stickers), [stickers])
   const errors = useMemo(() => (result.ok ? [] : result.errors), [result])
   const highlighted = useMemo(() => highlightedStickers(errors), [errors])
   const unsure = useMemo(() => new Set(isCheck && !confirmed ? unsureList : []), [isCheck, confirmed, unsureList])
-  const anyPainted = stickers.some((s, i) => s !== null && !isCenter(i))
+  const anyPainted = stickers.some((s, i) => s !== null && !isCenter(i, size))
 
   async function handleSolve() {
     if (!result.ok) return
     setStatus('solving')
     try {
-      const moves = await solve(result.facelets)
-      if (moves.length === 0) {
+      const solution = await solve(result.facelets)
+      if (solution.moves.length === 0) {
         setStatus('alreadySolved')
         return
       }
-      startSolve(moves)
+      startSolve(solution)
       navigate('/solve')
     } catch {
       setStatus('failed')
@@ -104,6 +120,12 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
     if (!fix) return
     rearrange(fix.source)
     setTurnedFaces(fix.faces)
+    setSwapped(fix.swapped)
+  }
+
+  function faceHint(): string {
+    if (!noCenters) return t(`enter.hint.${face}`)
+    return t(isCheck && face === 'F' ? 'check.hintAnyFront' : `enter.hintAny.${face}`)
   }
 
   const cannotFit = confirmed && errors.length > 0 && errors.every((e) => e.kind !== 'empty' && e.kind !== 'count')
@@ -115,7 +137,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
         {t('enter.exit')}
       </ButtonLink>
       <h1 className="mt-2 text-3xl sm:text-4xl">{t(isCheck ? 'check.title' : 'enter.title')}</h1>
-      <p className="mt-2 max-w-prose text-ink-muted">{t(isCheck ? 'check.lead' : 'enter.lead')}</p>
+      <p className="mt-2 max-w-prose text-ink-muted">{t(isCheck ? 'check.lead' : noCenters ? 'enter.leadAny' : 'enter.lead')}</p>
       {unsure.size > 0 && (
         <p className="mt-3 flex items-start gap-2 font-bold">
           <CircleHelp aria-hidden="true" size={22} className="mt-0.5 shrink-0" />
@@ -126,7 +148,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
       <div className="mt-6 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex flex-col items-center gap-4">
           <FaceTabs selected={face} stickers={stickers} unsure={unsure} onSelect={setFace} />
-          <p className="max-w-sm text-center">{t(`enter.hint.${face}`)}</p>
+          <p className="max-w-sm text-center">{faceHint()}</p>
           <FaceEditor face={face} stickers={stickers} highlighted={highlighted} unsure={unsure} onPaint={handlePaint} />
           <div className="w-full max-w-md">
             <ColorPalette value={brush} onChange={setBrush} />
@@ -154,6 +176,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
           )}
 
           <div aria-live="polite" className="flex flex-col gap-2">
+            {swapped && <p>{t('check.swapped')}</p>}
             {turnedFaces.length > 0 && (
               <p>{t('check.turned', { faces: turnedFaces.map((f) => t(`faces.${f}`)).join(', ') })}</p>
             )}
@@ -166,10 +189,11 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
             {errors.map((e) => (
               <p key={e.kind + ('color' in e ? e.color : '')} className={`flex items-start gap-2 ${e.kind === 'empty' ? 'text-ink-muted' : 'font-bold text-danger'}`}>
                 {e.kind !== 'empty' && <TriangleAlert aria-hidden="true" size={22} className="mt-0.5 shrink-0" />}
-                {errorMessage(t, e)}
+                {errorMessage(t, e, size)}
               </p>
             ))}
             {cannotFit && <p>{t('check.cannotFit')}</p>}
+            {status === 'solving' && size > 3 && <p className="text-ink-muted">{t('enter.solvingBig')}</p>}
             {status === 'alreadySolved' && <p className="font-bold">{t('enter.alreadySolved')}</p>}
             {status === 'failed' && <p className="font-bold text-danger">{t('enter.solverFailed')}</p>}
           </div>
@@ -189,7 +213,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
               </Button>
             )}
             {/* Once a face is turned, the raw captures no longer line up with the stickers. */}
-            {isCheck && import.meta.env.DEV && turnedFaces.length === 0 && <DownloadScanData />}
+            {isCheck && import.meta.env.DEV && turnedFaces.length === 0 && !swapped && <DownloadScanData />}
           </div>
         </div>
       </div>
@@ -197,7 +221,7 @@ export function EnterColors({ variant = 'enter' }: EnterColorsProps) {
       <ConfirmDialog
         open={confirmClear}
         title={t('enter.clearConfirmTitle')}
-        body={t('enter.clearConfirmBody')}
+        body={t(noCenters ? 'enter.clearConfirmBodyAny' : 'enter.clearConfirmBody')}
         confirmLabel={t('enter.clearConfirmYes')}
         cancelLabel={t('enter.clearConfirmNo')}
         onConfirm={() => {

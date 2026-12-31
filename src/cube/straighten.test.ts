@@ -2,7 +2,9 @@
 import Cube from 'cubejs'
 import { describe, expect, it } from 'vitest'
 import { emptyStickers, faceletsToStickers, solvedStickers } from './state'
-import { straightenFaces } from './straighten'
+import { randomBigCube } from '../test/vision-fakes'
+import { straightenFaces, swapSides } from './straighten'
+import { validateStickers } from './validate'
 import { FACE_BASE, type Color, type Face } from './types'
 
 const CUBE = faceletsToStickers(new Cube().move("R U F' L2 D B' R2 U' L F2 D' B").asString())
@@ -45,5 +47,23 @@ describe('straightenFaces', () => {
     const repeated = solvedStickers()
     repeated[4] = 'Y'
     expect(straightenFaces(repeated)).toBeNull()
+  })
+
+  it('fixes a 4x4 whose right and left sides were scanned in the opposite order', () => {
+    const cube = randomBigCube(4, 3)
+    const scanned = swapSides(4).map((i) => cube[i])
+    expect(validateStickers(scanned).ok).toBe(false)
+    const fix = straightenFaces(scanned)
+    expect(fix).toMatchObject({ faces: [], swapped: true })
+    expect(fix?.source.map((i) => scanned[i])).toEqual(cube)
+  })
+
+  it('turns a face of a 5x5 but never swaps its sides', () => {
+    const cube = randomBigCube(5, 3)
+    const scanned = [...cube]
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) scanned[c * 5 + (4 - r)] = cube[r * 5 + c]
+    const fix = straightenFaces(scanned)
+    expect(fix).toMatchObject({ faces: ['U'], swapped: false })
+    expect(fix?.source.map((i) => scanned[i])).toEqual(cube)
   })
 })

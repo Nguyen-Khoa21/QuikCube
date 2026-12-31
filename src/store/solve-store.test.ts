@@ -5,7 +5,10 @@ import { useSolveStore } from './solve-store'
 const store = () => useSolveStore.getState()
 
 describe('solve store', () => {
-  beforeEach(() => store().reset())
+  beforeEach(() => {
+    store().reset()
+    store().clearStickers(3)
+  })
 
   it('starts with blank stickers and no solve', () => {
     expect(store().stickers).toEqual(emptyStickers())
@@ -26,7 +29,7 @@ describe('solve store', () => {
   })
 
   it('steps through moves within bounds and records timing', () => {
-    store().startSolve(['R', 'U', "F'"], 1000)
+    store().startSolve({ moves: ['R', 'U', "F'"], stages: [], rotation: '' }, 1000)
     expect(store()).toMatchObject({ step: 0, startedAt: 1000, finishedAt: null })
     store().back()
     expect(store().step).toBe(0)
@@ -40,14 +43,14 @@ describe('solve store', () => {
 
   it('clearSolve drops the moves but keeps the stickers', () => {
     store().paint(0, 'R')
-    store().startSolve(['R'], 0)
+    store().startSolve({ moves: ['R'], stages: [], rotation: '' }, 0)
     store().clearSolve()
     expect(store().moves).toEqual([])
     expect(store().stickers[0]).toBe('R')
   })
 
   it('loads a scan with the stickers to double-check', () => {
-    store().startSolve(['R'], 0)
+    store().startSolve({ moves: ['R'], stages: [], rotation: '' }, 0)
     store().loadScan(solvedStickers(), [0, 9])
     expect(store().stickers).toEqual(solvedStickers())
     expect(store().unsure).toEqual([0, 9])
@@ -67,5 +70,30 @@ describe('solve store', () => {
     store().loadScan(solvedStickers(), [0])
     store().loadStickers(solvedStickers())
     expect(store().unsure).toEqual([])
+  })
+
+  it('starts blank for a bigger cube and remembers the size', () => {
+    store().clearStickers(5)
+    expect(store().stickers).toEqual(emptyStickers(5))
+    store().paint(12, 'R')
+    store().paint(13, 'R')
+    expect(store().stickers[12]).toBe('W')
+    expect(store().stickers[13]).toBe('R')
+    store().clearStickers()
+    expect(store().stickers).toEqual(emptyStickers(5))
+  })
+
+  it('lets every sticker of a 4x4 be painted, since it has no fixed centers', () => {
+    store().clearStickers(4)
+    for (let i = 0; i < 96; i++) store().paint(i, 'R')
+    expect(store().stickers.every((s) => s === 'R')).toBe(true)
+  })
+
+  it('keeps the stages and the way to hold the cube with the solve', () => {
+    const stages = [{ kind: 'centers', start: 0 }, { kind: 'finish', start: 1 }] as const
+    store().startSolve({ moves: ['Rw', 'U'], stages: [...stages], rotation: 'x' }, 0)
+    expect(store()).toMatchObject({ stages, rotation: 'x' })
+    store().clearSolve()
+    expect(store()).toMatchObject({ stages: [], rotation: '' })
   })
 })

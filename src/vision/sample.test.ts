@@ -15,6 +15,11 @@ describe('sampleFace', () => {
     }
   })
 
+  it.each([4, 5] as const)('reads a %ix%i face', (size) => {
+    const colors = Array.from({ length: size * size }, (_, i) => NINE[(i * 5) % 9])
+    expect(sampleFace(faceImage(colors, { gap: 3 }), size).map((c) => c.rgb)).toEqual(colors)
+  })
+
   it('works on any image size', () => {
     expect(sampleFace(faceImage(NINE, { size: 99, gap: 3 })).map((c) => c.rgb)).toEqual(NINE)
   })
@@ -45,5 +50,7 @@ describe('toDisplayOrder', () => {
 
   it('flips columns for the mirrored front-camera preview', () => {
     expect(toDisplayOrder(cells, true)).toEqual([2, 1, 0, 5, 4, 3, 8, 7, 6])
+    const sixteen = Array.from({ length: 16 }, (_, i) => i)
+    expect(toDisplayOrder(sixteen, true).slice(0, 8)).toEqual([3, 2, 1, 0, 7, 6, 5, 4])
   })
 })
