@@ -20,4 +20,9 @@ describe('scanFixture', () => {
     expect(scanFixture(fiveFaces, solvedStickers(), 'user')).toBeNull()
     expect(scanFixture(fakeScan(solvedStickers()), emptyStickers(), 'user')).toBeNull()
   })
+
+  it('packs a 4x4, and refuses a mix of sizes', () => {
+    expect(scanFixture(fakeScan(solvedStickers(4)), solvedStickers(4), 'user')?.stickers).toHaveLength(96)
+    expect(scanFixture(fakeScan(solvedStickers(4)), solvedStickers(5), 'user')).toBeNull()
+  })
 })

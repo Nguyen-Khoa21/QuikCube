@@ -6,7 +6,10 @@ import { Button, ButtonLink } from '../components/Button'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { cameraAvailability, openCamera, stopStream, type CameraFacing } from '../camera/camera'
 import { cameraErrorKind, type CameraErrorKind } from '../camera/errors'
+import { sizeOf } from '../cube/state'
+import { swapSides } from '../cube/straighten'
 import type { Face } from '../cube/types'
+import { validateStickers } from '../cube/validate'
 import { useScanStore } from '../store/scan-store'
 import { useSettings } from '../store/settings-store'
 import { useSolveStore } from '../store/solve-store'
@@ -32,6 +35,9 @@ export default function Scan() {
   const loadScan = useSolveStore((s) => s.loadScan)
   const facing = useSettings((s) => s.camera)
   const setFacing = useSettings((s) => s.setCamera)
+  const size = useSettings((s) => s.cubeSize)
+  /** A 4x4 has no fixed centers, so its sides are told apart by how the cube is turned, not by color. */
+  const noCenters = size % 2 === 0
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -53,12 +59,9 @@ export default function Scan() {
   const [exitOpen, setExitOpen] = useState(false)
 
   const face = nextFace(captures)
-  const capturedFaceLabs = useMemo(
-    () => SCAN_ORDER.filter((f) => !!captures[f]).map((f) => ({ face: f, lab: rgbToLab(captures[f]![4]) })),
-    [captures],
-  )
-  const capturedCenters = useMemo(() => capturedFaceLabs.map(({ lab }) => lab), [capturedFaceLabs])
-  const anyCaptured = capturedCenters.length > 0
+  const capturedFaces = useMemo(() => SCAN_ORDER.filter((f) => !!captures[f]), [captures])
+  const capturedLabs = useMemo(() => capturedFaces.map((f) => captures[f]!.map(rgbToLab)), [captures, capturedFaces])
+  const anyCaptured = capturedFaces.length > 0
 
   // Every visit starts a fresh scan. The camera is always switched off when leaving.
   useEffect(() => {
@@ -125,12 +128,11 @@ export default function Scan() {
       setCells(frame)
       lastNowRef.current = now
       if (!face) return
-      const problem = frameIssue(frame, capturedCenters)
+      const problem = frameIssue(frame, capturedLabs)
       if (problem) {
         trackerRef.current.reset()
         if (problem === 'sameFace') {
-          const idx = sameFaceIndex(frame, capturedCenters)
-          setSameFaceMatch(idx >= 0 ? (capturedFaceLabs[idx]?.face ?? null) : null)
+          setSameFaceMatch(capturedFaces[sameFaceIndex(frame, capturedLabs)] ?? null)
         }
         setIssue(problem)
         return
@@ -140,10 +142,10 @@ export default function Scan() {
       if (now < holdUntilRef.current) return
       if (trackerRef.current.push(frame.map((c) => c.lab), now)) takeFace(face, frame)
     },
-    [face, capturedCenters, capturedFaceLabs, takeFace],
+    [face, capturedLabs, capturedFaces, takeFace],
   )
 
-  useFaceSampler(videoRef, phase === 'live' && face !== null && !exitOpen, handleCells)
+  useFaceSampler(videoRef, phase === 'live' && face !== null && !exitOpen, handleCells, size)
 
   // Debounce the sr-only issue hint so screen readers aren't flooded every frame.
   useEffect(() => {
@@ -184,9 +186,21 @@ export default function Scan() {
     stopStream(streamRef.current)
     streamRef.current = null
     const { stickers, unsure } = classifyCube(captures as FaceSamples)
+    if (sizeOf(stickers.length) === 4 && !validateStickers(stickers).ok) {
+      const source = swapSides(4)
+      const swapped = source.map((i) => stickers[i])
+      if (validateStickers(swapped).ok) {
+        // The cube was turned the other way around, so the right and left sides were scanned in the opposite order.
+        capture('R', captures.L!)
+        capture('L', captures.R!)
+        loadScan(swapped, unsure.map((i) => source.indexOf(i)))
+        navigate('/check')
+        return
+      }
+    }
     loadScan(stickers, unsure)
     navigate('/check')
-  }, [phase, captures, loadScan, navigate])
+  }, [phase, captures, capture, loadScan, navigate])
 
   function flipCamera() {
     const other: CameraFacing = facing === 'user' ? 'environment' : 'user'
@@ -216,7 +230,8 @@ export default function Scan() {
       {phase === 'intro' && (
         <div className="mt-4 max-w-prose">
           <p className="text-lg">{t('scan.lead')}</p>
-          <p className="mt-3 text-ink-muted">{t('scan.hold')}</p>
+          <p className="mt-3 text-ink-muted">{t(noCenters ? 'scan.holdAny' : 'scan.hold')}</p>
+          {noCenters && <p className="mt-3 text-ink-muted">{t('scan.usualColors')}</p>}
           <div className="mt-6 flex flex-wrap gap-3">
             <Button onClick={() => void start(facing)} className="w-full sm:w-auto">
               <Camera aria-hidden="true" size={22} />
@@ -251,10 +266,10 @@ export default function Scan() {
                 ref={videoRef}
                 muted
                 playsInline
-                aria-label={t('scan.videoLabel')}
+                aria-label={t('scan.videoLabel', { n: size })}
                 className={`h-full w-full object-cover ${mirrored ? '-scale-x-100' : ''}`}
               />
-              {phase === 'live' && <GuideGrid cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} face={face} />}
+              {phase === 'live' && <GuideGrid size={size} cells={cells && toDisplayOrder(cells, mirrored)} steady={issue === 'hold'} face={face} />}
               {phase === 'starting' && (
                 <p role="status" className="absolute inset-0 flex items-center justify-center font-bold text-on-video [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">{t('scan.starting')}</p>
               )}
@@ -278,8 +293,9 @@ export default function Scan() {
             {face && (
               <>
                 <p ref={hintRef} tabIndex={-1} className="font-mono font-bold">{t('scan.progress', { current: SCAN_ORDER.indexOf(face) + 1 })}</p>
-                <p className="font-heading text-2xl font-bold">{t(`scan.hint.${face}`)}</p>
-                <TurnHint face={face} />
+                <p className="font-heading text-2xl font-bold">{t(noCenters ? `scan.hintAny.${face}` : `scan.hint.${face}`)}</p>
+                <TurnHint face={face} size={size} />
+                {noCenters && <p className="text-center text-ink-muted">{t('scan.turnNote')}</p>}
               </>
             )}
             {/* Visible issue hint — no aria-live; the debounced sr-only region below announces it. */}
@@ -296,7 +312,7 @@ export default function Scan() {
             <p aria-live="polite" className="sr-only">
               <span key={captureKey}>{announcement}</span>
             </p>
-            <FaceChips captured={captures} current={face} onRetake={handleRetake} />
+            <FaceChips showColors={!noCenters} captured={captures} current={face} onRetake={handleRetake} />
           </div>
         </div>
       )}

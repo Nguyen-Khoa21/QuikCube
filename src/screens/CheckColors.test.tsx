@@ -2,12 +2,14 @@ import { screen, within } from '@testing-library/react'
 import { Route } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseStickerParam } from '../cube/state'
+import { swapSides } from '../cube/straighten'
 import { useSolveStore } from '../store/solve-store'
 import { renderAt } from '../test/render'
+import { randomBigCube } from '../test/vision-fakes'
 import { EnterColors } from './EnterColors'
 
 vi.mock('../solver/client', () => ({
-  solve: vi.fn(async () => ['R', "U'"]),
+  solve: vi.fn(async () => ({ moves: ['R', "U'"], stages: [], rotation: '' })),
   warmUpSolver: vi.fn(),
 }))
 
@@ -130,5 +132,25 @@ describe('Check colors', () => {
     expect(screen.getByText('Looks like a real cube. Ready to solve!')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Solve it' }))
     expect(await screen.findByText('solve page')).toBeInTheDocument()
+  })
+
+  it('checks a scanned 4x4 whatever size is picked on the home screen', () => {
+    const cube = randomBigCube(4, 2)
+    useSolveStore.getState().loadScan(cube, [])
+    renderAt('/check', routes)
+    expect(useSolveStore.getState().stickers).toEqual(cube)
+    expect(screen.getByText('Looks like a real cube. Ready to solve!')).toBeInTheDocument()
+    expect(screen.getByText(/The side you scanned first, facing you/)).toBeInTheDocument()
+  })
+
+  it('swaps the right and left sides of a 4x4 that was turned the other way around', async () => {
+    const cube = randomBigCube(4, 2)
+    useSolveStore.getState().loadScan(swapSides(4).map((i) => cube[i]), [])
+    const { user } = renderAt('/check', routes)
+    expect(screen.getByRole('button', { name: 'Solve it' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox'))
+    expect(screen.getByText(/right and left sides were scanned in the opposite order/)).toBeInTheDocument()
+    expect(useSolveStore.getState().stickers).toEqual(cube)
+    expect(screen.getByRole('button', { name: 'Solve it' })).toBeEnabled()
   })
 })

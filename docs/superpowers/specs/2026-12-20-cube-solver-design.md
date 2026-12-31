@@ -17,7 +17,7 @@ A website that helps beginners solve a 3x3 Rubik's cube. The user shows each fac
 
 ### Non-goals (for now)
 
-- Cubes other than 3x3 (2x2, 4x4, megaminx).
+- Cubes other than 3x3 (2x2, megaminx). 4x4 and 5x5 were added later: see the [big cubes design](2026-12-31-big-cubes-design.md).
 - Public leaderboards (camera timing can't be made cheat-proof).
 - A native mobile app. The site can be installed as a PWA instead.
 - Arrows drawn over the live camera feed (augmented reality). It needs continuous cube tracking; revisit after the timer spike.

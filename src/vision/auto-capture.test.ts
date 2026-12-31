@@ -8,12 +8,15 @@ function cell(rgb: Rgb, extra: Partial<CellSample> = {}): CellSample {
   return { rgb, lab: rgbToLab(rgb), glare: 0, spread: 2, ...extra }
 }
 
+/** An earlier capture where every sticker has this color; on a 3x3 only its center matters. */
+const captured = (rgb: Rgb) => Array.from({ length: 9 }, () => rgbToLab(rgb))
+
 const FACE = (['R', 'G', 'B', 'W', 'G', 'Y', 'O', 'R', 'W'] as const).map((c) => cell(CAMERA_RGB[c]))
 
 describe('frameIssue', () => {
   it('accepts a clear face that hasn’t been captured', () => {
     expect(frameIssue(FACE, [])).toBeNull()
-    expect(frameIssue(FACE, [rgbToLab(CAMERA_RGB.W)])).toBeNull()
+    expect(frameIssue(FACE, [captured(CAMERA_RGB.W)])).toBeNull()
   })
 
   it('spots glare', () => {
@@ -34,13 +37,22 @@ describe('frameIssue', () => {
   })
 
   it('spots a face whose center was already captured', () => {
-    expect(frameIssue(FACE, [rgbToLab([26, 150, 80])])).toBe('sameFace')
+    expect(frameIssue(FACE, [captured([26, 150, 80])])).toBe('sameFace')
   })
 
   it('tells red and orange centers apart', () => {
     const redFace = [...FACE]
     redFace[4] = cell(CAMERA_RGB.R)
-    expect(frameIssue(redFace, [rgbToLab(CAMERA_RGB.O)])).toBeNull()
+    expect(frameIssue(redFace, [captured(CAMERA_RGB.O)])).toBeNull()
+  })
+
+  it('compares the whole face on a 4x4, which has no fixed center', () => {
+    const face = Array.from({ length: 16 }, (_, i) => FACE[(i * 5) % 9])
+    const labs = face.map((c) => c.lab)
+    expect(frameIssue(face, [labs])).toBe('sameFace')
+    // Same middle, different everywhere else: a new face.
+    const other = face.map((c, i) => ([5, 6, 9, 10].includes(i) ? c.lab : rgbToLab(CAMERA_RGB.B)))
+    expect(frameIssue(face, [other])).toBeNull()
   })
 })
 

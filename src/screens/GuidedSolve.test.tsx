@@ -6,7 +6,9 @@ import { useSolveStore } from '../store/solve-store'
 import GuidedSolve from './GuidedSolve'
 
 vi.mock('../player/CubePlayer', () => ({
-  CubePlayer: ({ label, step }: { label: string; step: number }) => <div role="img" aria-label={label} data-step={step} />,
+  CubePlayer: ({ label, step, size, setupAlg }: { label: string; step: number; size: number; setupAlg: string }) => (
+    <div role="img" aria-label={label} data-step={step} data-size={size} data-setup={setupAlg} />
+  ),
 }))
 
 const routes = (
@@ -21,7 +23,8 @@ const routes = (
 describe('GuidedSolve', () => {
   beforeEach(() => {
     useSolveStore.getState().reset()
-    useSolveStore.getState().startSolve(['R', "U'"], 0)
+    useSolveStore.getState().clearStickers(3)
+    useSolveStore.getState().startSolve({ moves: ['R', "U'"], stages: [], rotation: '' }, 0)
   })
 
   it('shows the current move with notation and a plain-language caption', () => {
@@ -76,5 +79,52 @@ describe('GuidedSolve', () => {
     useSolveStore.getState().reset()
     renderAt('/solve', routes)
     expect(screen.getByText('enter page')).toBeInTheDocument()
+  })
+
+  describe('on a 4x4', () => {
+    beforeEach(() => {
+      useSolveStore.getState().clearStickers(4)
+      useSolveStore.getState().startSolve(
+        {
+          moves: ['Rw', "Uw'", 'R'],
+          stages: [
+            { kind: 'centers', start: 0 },
+            { kind: 'edges', start: 1 },
+            { kind: 'finish', start: 2 },
+          ],
+          rotation: 'x',
+        },
+        0,
+      )
+    })
+
+    it('shows the part of the solve, how to hold the cube and two-layer turns', async () => {
+      const { user } = renderAt('/solve', routes)
+      expect(screen.getByText('Part 1 of 3: Fill in the centers')).toBeInTheDocument()
+      expect(screen.getByText(/Hold your cube like the one shown here/)).toBeInTheDocument()
+      expect(screen.getByText('Turn the two right layers up, away from you')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.getByText('Part 2 of 3: Pair up the edges')).toBeInTheDocument()
+      expect(screen.queryByText(/Hold your cube like/)).not.toBeInTheDocument()
+      expect(screen.getByText('Turn the top two layers to the right')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      expect(screen.getByText('Part 3 of 3: Finish it like a 3x3')).toBeInTheDocument()
+    })
+
+    it('starts the 3D cube from the scanned cube, held the same way', () => {
+      renderAt('/solve', routes)
+      const player = screen.getByRole('img')
+      expect(player).toHaveAttribute('data-size', '4')
+      expect(player).toHaveAttribute('data-setup', "x R' Uw Rw'")
+    })
+
+    it('announces a part only when it begins', async () => {
+      useSolveStore.getState().startSolve({ moves: ['Rw', 'U'], stages: [{ kind: 'centers', start: 0 }], rotation: '' }, 0)
+      const { user } = renderAt('/solve', routes)
+      const live = screen.getByTestId('move-announcer')
+      expect(live).toHaveTextContent('Part 1 of 1: Fill in the centers. Move 1 of 2. Turn the two right layers up')
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      expect(live).not.toHaveTextContent('Part')
+    })
   })
 })

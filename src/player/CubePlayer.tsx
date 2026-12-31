@@ -1,8 +1,12 @@
 import { TwistyPlayer } from 'cubing/twisty'
 import { useEffect, useRef } from 'react'
+import type { CubeSize } from '../cube/types'
 import { joinMoves } from '../moves'
 
+const PUZZLE = { 3: '3x3x3', 4: '4x4x4', 5: '5x5x5' } as const
+
 type CubePlayerProps = {
+  size?: CubeSize
   /** Moves that turn a solved cube into the user's scramble. */
   setupAlg: string
   moves: readonly string[]
@@ -14,13 +18,13 @@ type CubePlayerProps = {
   label: string
 }
 
-export function CubePlayer({ setupAlg, moves, step, replayToken, tempo, label }: CubePlayerProps) {
+export function CubePlayer({ size = 3, setupAlg, moves, step, replayToken, tempo, label }: CubePlayerProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<TwistyPlayer | null>(null)
 
   useEffect(() => {
     const player = new TwistyPlayer({
-      puzzle: '3x3x3',
+      puzzle: PUZZLE[size],
       visualization: '3D',
       controlPanel: 'none',
       background: 'none',
@@ -36,11 +40,11 @@ export function CubePlayer({ setupAlg, moves, step, replayToken, tempo, label }:
       player.remove()
       playerRef.current = null
     }
-  }, [])
+  }, [size])
 
   useEffect(() => {
     if (playerRef.current) playerRef.current.tempoScale = tempo
-  }, [tempo])
+  }, [size, tempo])
 
   useEffect(() => {
     const player = playerRef.current
@@ -52,7 +56,7 @@ export function CubePlayer({ setupAlg, moves, step, replayToken, tempo, label }:
     if (!current) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) player.jumpToEnd()
     else player.play()
-  }, [setupAlg, moves, step, replayToken])
+  }, [size, setupAlg, moves, step, replayToken])
 
   return <div ref={hostRef} role="img" aria-label={label} className="aspect-square w-full" />
 }

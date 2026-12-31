@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cameraAvailability, openCamera } from '../camera/camera'
 import type { Color, Face } from '../cube/types'
 import { useScanStore } from '../store/scan-store'
+import { useSettings } from '../store/settings-store'
 import { useSolveStore } from '../store/solve-store'
 import { renderAt } from '../test/render'
-import { fakeScan } from '../test/vision-fakes'
+import { fakeScan, randomBigCube } from '../test/vision-fakes'
 import { STEADY_MS } from '../vision/auto-capture'
 import { rgbToLab } from '../vision/color'
 import type { CellSample } from '../vision/sample'
@@ -36,15 +37,15 @@ const fakeStream = {
   getVideoTracks: () => [{ getSettings: () => ({ facingMode: 'user' }) }],
 } as unknown as MediaStream
 
-function cellsOf(face: Face, extra: Partial<CellSample> = {}): CellSample[] {
-  return SAMPLES[face].map((rgb) => ({ rgb, lab: rgbToLab(rgb), glare: 0, spread: 2, ...extra }))
+function cellsOf(face: Face, extra: Partial<CellSample> = {}, samples = SAMPLES): CellSample[] {
+  return samples[face].map((rgb) => ({ rgb, lab: rgbToLab(rgb), glare: 0, spread: 2, ...extra }))
 }
 
 let clock = 0
 /** Shows a face to the "camera" and holds it steady long enough to be captured. */
-function holdSteady(face: Face) {
-  act(() => sampler.push!(cellsOf(face), (clock += 1000)))
-  act(() => sampler.push!(cellsOf(face), (clock += STEADY_MS)))
+function holdSteady(face: Face, samples = SAMPLES) {
+  act(() => sampler.push!(cellsOf(face, {}, samples), (clock += 1000)))
+  act(() => sampler.push!(cellsOf(face, {}, samples), (clock += STEADY_MS)))
 }
 
 const routes = (
@@ -56,10 +57,10 @@ const routes = (
   </>
 )
 
-async function startCamera() {
+async function startCamera(size = 3) {
   const view = renderAt('/scan', routes)
   await view.user.click(screen.getByRole('button', { name: 'Turn on camera' }))
-  await screen.findByLabelText('Camera view with a 3 by 3 guide grid')
+  await screen.findByLabelText(`Camera view with a ${size} by ${size} guide grid`)
   return view
 }
 
@@ -68,6 +69,7 @@ describe('Scan', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     vi.mocked(openCamera).mockResolvedValue(fakeStream)
     vi.mocked(cameraAvailability).mockReturnValue('ok')
+    useSettings.getState().setCubeSize(3)
     useScanStore.getState().reset()
     useSolveStore.getState().reset()
     stop.mockClear()
@@ -332,5 +334,39 @@ describe('Scan', () => {
     holdSteady('F')
     // After re-capturing F with R already captured, next uncaptured is B (3rd in scan order)
     expect(screen.getByText('Face 3 of 6')).toBeInTheDocument()
+  })
+
+  it('scans a 5x5 with the same steps as a 3x3', async () => {
+    useSettings.getState().setCubeSize(5)
+    const cube = randomBigCube(5, 4)
+    const samples = fakeScan(cube)
+    await startCamera(5)
+    expect(screen.getByText('Point the green center here')).toBeInTheDocument()
+    for (const face of SCAN_ORDER) holdSteady(face, samples)
+    expect(await screen.findByText('check page')).toBeInTheDocument()
+    expect(useSolveStore.getState().stickers).toEqual(cube)
+  })
+
+  it('scans a 4x4 from any side, without asking for center colors', async () => {
+    useSettings.getState().setCubeSize(4)
+    const cube = randomBigCube(4, 4)
+    const samples = fakeScan(cube)
+    await startCamera(4)
+    expect(screen.getByText(/Point any side at the camera/)).toBeInTheDocument()
+    expect(screen.queryByTestId('target-center')).not.toBeInTheDocument()
+    for (const face of SCAN_ORDER) holdSteady(face, samples)
+    expect(await screen.findByText('check page')).toBeInTheDocument()
+    expect(useSolveStore.getState().stickers).toEqual(cube)
+  })
+
+  it('sorts out a 4x4 that was turned the other way around', async () => {
+    useSettings.getState().setCubeSize(4)
+    const cube = randomBigCube(4, 4)
+    const samples = fakeScan(cube)
+    await startCamera(4)
+    for (const face of ['F', 'L', 'B', 'R', 'U', 'D'] as const) holdSteady(face, samples)
+    expect(await screen.findByText('check page')).toBeInTheDocument()
+    expect(useSolveStore.getState().stickers).toEqual(cube)
+    expect(useScanStore.getState().captures.R).toEqual(samples.R)
   })
 })

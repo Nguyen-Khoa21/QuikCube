@@ -1,7 +1,7 @@
 /**
  * Hungarian algorithm: for a square cost matrix, picks one column per row so that
  * every column is used once and the total cost is as small as possible.
- * Returns `result[row] = column`. O(n³); n is 48 for a cube scan.
+ * Returns `result[row] = column`. O(n³); n is 48 to 144 for a cube scan.
  */
 export function minCostAssignment(cost: readonly (readonly number[])[]): number[] {
   const n = cost.length

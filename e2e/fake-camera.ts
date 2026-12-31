@@ -12,8 +12,8 @@ const CAMERA_RGB: Record<string, [number, number, number]> = {
 
 /**
  * Replaces getUserMedia with a 640×480 canvas stream. The test calls
- * `window.__qcFakeCamera.show('GGGGGGGGG')` to hold a face (9 letters, facelet
- * order) inside the guide grid, or `show(null)` for an empty dark frame.
+ * `window.__qcFakeCamera.show('GGGGGGGGG')` to hold a face (9, 16 or 25 letters,
+ * facelet order) inside the guide grid, or `show(null)` for an empty dark frame.
  * With `deny: true` the camera request fails as if the person said no.
  */
 export async function installFakeCamera(page: Page, { deny = false } = {}) {
@@ -33,13 +33,14 @@ export async function installFakeCamera(page: Page, { deny = false } = {}) {
         const size = Math.round(Math.min(W, H) * 0.6)
         const x0 = Math.round((W - size) / 2)
         const y0 = Math.round((H - size) / 2)
-        const cell = size / 3
+        const n = Math.sqrt(letters.length)
+        const cell = size / n
         ctx.fillStyle = 'rgb(12, 12, 12)'
         ctx.fillRect(x0, y0, size, size)
-        for (let i = 0; i < 9; i++) {
+        for (let i = 0; i < n * n; i++) {
           const [r, g, b] = colors[letters[i]]
           ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
-          ctx.fillRect(x0 + (i % 3) * cell + 4, y0 + Math.floor(i / 3) * cell + 4, cell - 8, cell - 8)
+          ctx.fillRect(x0 + (i % n) * cell + 4, y0 + Math.floor(i / n) * cell + 4, cell - 8, cell - 8)
         }
       }
 
